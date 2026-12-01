@@ -43,6 +43,9 @@ unguarded Asana and Anthropic-API writes, and branch changes in the shared prima
 - `CLAUDE-global.md` — cross-project preferences, loaded into every session everywhere. Lives
   here so it's version-controlled; Claude Code only auto-loads it under its real name,
   `~/.claude/CLAUDE.md`, hence the rename in the symlink.
+- `codex/AGENTS.md` — global Codex entry point, installed at `~/.codex/AGENTS.md`. Routes agents to
+  the shared worktree, PR, independent review, merge, and cleanup workflow in `CLAUDE-global.md`,
+  while preserving Switchstand's repository-only instruction source.
 
 ## Symlinks
 
@@ -51,6 +54,7 @@ The repo is used through `~/.claude/` and `~/.local/bin/`, not from this directo
 | Repo path | Symlinked to |
 |---|---|
 | `CLAUDE-global.md` | `~/.claude/CLAUDE.md` |
+| `codex/AGENTS.md` | `~/.codex/AGENTS.md` |
 | `hooks/` | `~/.claude/hooks/` |
 | `codex/hooks.json` | `~/.codex/hooks.json` |
 | `codex/git-pr.rules` | `~/.codex/rules/git-pr.rules` |
