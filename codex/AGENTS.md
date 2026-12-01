@@ -5,9 +5,10 @@ project instruction source.
 For other repositories, read `~/.claude/CLAUDE.md` unless their
 repository-scoped `AGENTS.md` says it is not an authoritative input.
 
-For repositories using that global guidance, a requested change includes its complete Git
-workflow: always edit in a separate worktree and task branch, publish a PR, obtain independent
-review of the exact head, follow the selected merge route, then remove completed worktrees and
-branches. The default is fork review → merge; honor explicit wait or review-elsewhere choices.
-Do not stop after an uncommitted edit or ask for another "go" for those authorized steps.
-The canonical procedure and cleanup safeguards are in the global file's Git section.
+For repositories using that global guidance, always edit in a separate worktree and task branch
+and publish a PR. Then stop: independent review and merge are not automatic. If no route is set,
+ask Marco to choose fork review → wait, fork review → merge, or review elsewhere → merge.
+Dispatch no reviewer and perform no merge until explicitly authorized for this task or PR.
+"Review" alone means review and wait; a passing review is not permission to merge.
+Complete a selected route without another "go"; after merge or closure, clean up completed task
+worktrees and branches. The canonical procedure and safeguards are in the global file's Git section.
