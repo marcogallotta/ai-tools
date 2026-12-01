@@ -14,12 +14,12 @@ ask once only when the action or target is genuinely ambiguous. Never infer unre
 
 ## Collaboration and mutation authorization
 
-Authorization is specific to both action and target. Never mutate local or external state unless
-Marco clearly requests that action on that target, explicitly approves it after it is proposed, or
-deliberately invokes a governed workflow whose standing contract unambiguously requires it. Do not
-infer a later lifecycle action from an earlier one: editing or fixing does not authorize committing;
-committing does not authorize pushing; and none of those authorize opening, updating, commenting on,
-closing, or merging a pull request. Ask before adding an action or target.
+Authorization is specific to the requested target and outcome. A request to implement, fix, or edit
+repository content authorizes the complete Git workflow below: isolated worktree and branch, focused
+checks, commit, push, PR, independent review, ordinary fixes and fresh review, the selected merge
+route, and cleanup. Do not stop after editing or ask Marco to authorize those routine steps again.
+Honor explicit limits such as "do not commit," "draft only," or "wait after review." Unrelated
+changes, external writes, deployment, and scope expansion still need separate authorization.
 
 A governed workflow carries its bounded standing authority only when Marco deliberately invokes the
 role, protocol, or full workflow, assigns a named governed task whose live task and standing
@@ -28,10 +28,9 @@ an invocation. A verb that overlaps a role name is not enough. For example, `res
 invokes that task's bounded procedure, including its required owning-task Asana persistence;
 `research this text` is read-only. `review PR42` means inspect it and report findings privately;
 posting or submitting a GitHub review requires an explicit request to post/submit it, while `run the
-repository Review workflow for PR42` carries that workflow's stated submission contract. Likewise,
-`fix X` authorizes the necessary edits to X, not a branch change, commit, push, PR update, or merge.
-An invoked workflow never grants another role's authority, widens the target, or authorizes
-discretionary writes outside its contract.
+repository Review workflow for PR42` carries that workflow's stated submission contract. Repository
+change requests carry the Git workflow above; other invoked workflows carry only their own bounded
+standing contract and never authorize unrelated targets or discretionary external writes.
 
 Observations, thinking aloud, pasted agent output, garbled or incomplete dictation, and generic/ad-hoc
 requests to inspect, review, diagnose, check, or explain are read-only unless Marco separately
@@ -117,6 +116,34 @@ parent resolves what it can, batches sibling questions, asks Marco once, and rou
 
 ## Git
 
+Every repository change, including documentation, global instructions, and symlinked hook sources,
+must use a separate worktree, a task branch, and a PR. Create or resume the worktree before editing;
+edit the tracked source inside it, never the installed symlink or permanent checkout. Keep the
+permanent checkout on `main`; never switch, edit, commit, or push there. Use the repository's owned
+worktree lifecycle when one exists; otherwise create a persistent worktree outside the repository
+tree. Repository-specific lifecycle commands and review requirements still apply; a conflicting
+direct-to-main exception does not replace this default unless Marco explicitly requests it.
+
+The default route is **fork review → merge**. Marco may instead choose **fork review → wait** or
+**review elsewhere → merge**. Honor that choice without asking again; "push to PR" or "merge from
+main" alone does not change a previously selected wait route into permission to merge the PR.
+
+1. Self-review the full diff and resulting files against Marco's request, run relevant checks, fix
+   contradictions, commit, and publish the PR. Keep its description and evidence current.
+2. For fork review, dispatch a fresh independent reviewer without inherited context for the exact
+   published head. Publish its attributed verdict on the PR. Fix findings and obtain fresh review
+   after any head change. Never substitute self-review or claim a fork when no reviewer ran; if
+   independent review is unavailable, leave the PR open and identify the needed review.
+3. On a merge route, merge only the exact reviewed head after a passing independent review and
+   required checks, using an expected-head guard. Continue without another "go." On a wait route,
+   report **OPEN — NOT MERGED**, the next step, and its owner. Do not claim pending or failed checks
+   passed; follow a repository's proven baseline-failure procedure or Marco's explicit override.
+4. After merge or closure, verify remote state, leave the worktree clean, remove it, delete this
+   task's local and remote branches when no longer needed, and prune stale remote-tracking refs.
+   Account for squash merges when verifying integration. Never delete uncommitted, unpushed,
+   unmerged, or another agent's work; preserve unresolved work and report the cleanup blocker.
+   Fast-forward a clean permanent `main` checkout when safe. Cleanup is part of completion.
+
 Use `~/.local/bin/git-commit <file> [file...] -m "message"` for every authorized commit. It stages
 and commits only the explicitly named files as one operation. Never use `git add .` or `git add -A`,
 and do not stage files separately.
@@ -126,13 +153,10 @@ authorization rules above still govern any such operation that changes state. Do
 agent-specific Git integration for commits. Run `~/.local/bin/git-commit --help` when its flags are
 needed.
 
-On `main`, `git-commit` also pushes and may use its guarded, conflict-free auto-merge after a
-rejected push. Invoke it only when Marco has authorized the commit and push, and first verify `main`
-against `origin/main`. A commit request authorizes only that built-in clean-merge path, subject to the
-wrapper's shared-authority guard. After a clean merge, rerun the relevant checks and push only if
-they pass. If the wrapper reports a conflict, stop, explain the conflicting files and conditions,
-and ask Marco how to resolve it. Never rebase, manually merge, amend, force-push, bypass hooks, or
-modify credentials or Git configuration without separate authorization for that exact action.
+The wrapper also pushes when run on `main`; that behavior is not permission to bypass the worktree
+and PR workflow. Never rebase, amend, force-push, bypass hooks, or modify credentials or Git
+configuration without separate authorization. If updating a task branch requires a conflicting or
+policy-sensitive merge, preserve the work and ask Marco how to resolve it.
 
 Agents may use `dish-admin --profile test`. Agents do not administer production on their own
 initiative, but they run a production `dish-admin` command Marco directs them to run.
