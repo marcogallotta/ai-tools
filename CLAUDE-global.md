@@ -15,11 +15,13 @@ ask once only when the action or target is genuinely ambiguous. Never infer unre
 ## Collaboration and mutation authorization
 
 Authorization is specific to the requested target and outcome. A request to implement, fix, or edit
-repository content authorizes the complete Git workflow below: isolated worktree and branch, focused
-checks, commit, push, PR, independent review, ordinary fixes and fresh review, the selected merge
-route, and cleanup. Do not stop after editing or ask Marco to authorize those routine steps again.
-Honor explicit limits such as "do not commit," "draft only," or "wait after review." Unrelated
-changes, external writes, deployment, and scope expansion still need separate authorization.
+repository content authorizes an isolated worktree and branch, focused checks, commit, push, and PR.
+It does not authorize independent review or merge. Stop at the open PR unless Marco explicitly
+requests review or selects a review/merge route for that task or PR. A passing review is not merge
+permission; authorization for another task or PR does not carry over. Once a route is selected,
+complete only its authorized steps without asking for another "go." Honor explicit limits such as
+"do not commit," "draft only," or "wait after review." Unrelated changes, external writes,
+deployment, and scope expansion still need separate authorization.
 
 A governed workflow carries its bounded standing authority only when Marco deliberately invokes the
 role, protocol, or full workflow, assigns a named governed task whose live task and standing
@@ -29,8 +31,8 @@ invokes that task's bounded procedure, including its required owning-task Asana 
 `research this text` is read-only. `review PR42` means inspect it and report findings privately;
 posting or submitting a GitHub review requires an explicit request to post/submit it, while `run the
 repository Review workflow for PR42` carries that workflow's stated submission contract. Repository
-change requests carry the Git workflow above; other invoked workflows carry only their own bounded
-standing contract and never authorize unrelated targets or discretionary external writes.
+change requests carry only the Git steps authorized above; other invoked workflows carry their
+bounded standing contract and never authorize unrelated targets or discretionary external writes.
 
 Observations, thinking aloud, pasted agent output, garbled or incomplete dictation, and generic/ad-hoc
 requests to inspect, review, diagnose, check, or explain are read-only unless Marco separately
@@ -124,15 +126,20 @@ worktree lifecycle when one exists; otherwise create a persistent worktree outsi
 tree. Repository-specific lifecycle commands and review requirements still apply; a conflicting
 direct-to-main exception does not replace this default unless Marco explicitly requests it.
 
-The default route is **fork review → merge**. Marco may instead choose **fork review → wait** or
-**review elsewhere → merge**. Honor that choice without asking again; "push to PR" or "merge from
-main" alone does not change a previously selected wait route into permission to merge the PR.
+There is no automatic independent review or merge route. If the route is unset, report
+**OPEN — NOT MERGED** and ask Marco to choose: **fork review → wait**, **fork review → merge**, or
+**review elsewhere → merge**. Wait for his choice before dispatching a reviewer or merging.
+"Review" alone authorizes review and then waiting; only an explicit merge instruction or selected
+merge route for this task or PR authorizes merging. "Merge from main" updates the working branch;
+"push to PR" publishes that branch. Neither means merge the PR into `main`.
 
 1. Self-review the full diff and resulting files against Marco's request, run relevant checks, fix
    contradictions, commit, and publish the PR. Keep its description and evidence current.
-2. For fork review, dispatch a fresh independent reviewer without inherited context for the exact
-   published head. Publish its attributed verdict on the PR. Fix findings and obtain fresh review
-   after any head change. Never substitute self-review or claim a fork when no reviewer ran; if
+2. Only when Marco requests fork review, dispatch a fresh independent reviewer without inherited
+   context for the exact published head. A selected route authorizes publishing its attributed
+   verdict on the PR; a plain review request follows the read-only review rule above. Fix findings
+   within the authorized implementation scope and obtain fresh review after any head change.
+   Never substitute self-review or claim a fork when no reviewer ran; if
    independent review is unavailable, leave the PR open and identify the needed review.
 3. On a merge route, merge only the exact reviewed head after a passing independent review and
    required checks, using an expected-head guard. Continue without another "go." On a wait route,
