@@ -129,10 +129,10 @@ direct-to-main exception does not replace this default unless Marco explicitly r
 There is no automatic independent review or merge route. If the route is unset, report
 **OPEN — NOT MERGED** and ask Marco to choose: **review → pass**, **review → merge**, or
 **review elsewhere → merge**; in the first two, review means fork review. Wait for his choice before
-dispatching a reviewer or merging. "Review" alone means review → pass: stop at a passing review.
-Only an explicit merge instruction or selected merge route for this task or PR authorizes merging.
-"Merge from main" updates the working branch;
-"push to PR" publishes that branch. Neither means merge the PR into `main`.
+dispatching a reviewer or merging. "Review" alone authorizes review and then stopping, with its
+verdict kept private; only an explicit merge instruction or selected merge route for this task or
+PR authorizes merging. "Merge from main" updates the working branch; "push to PR" publishes that
+branch. Neither means merge the PR into `main`.
 
 1. Self-review the full diff and resulting files against Marco's request, run relevant checks, fix
    contradictions, commit, and publish the PR. Keep its description and evidence current.
