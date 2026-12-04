@@ -127,10 +127,11 @@ tree. Repository-specific lifecycle commands and review requirements still apply
 direct-to-main exception does not replace this default unless Marco explicitly requests it.
 
 There is no automatic independent review or merge route. If the route is unset, report
-**OPEN — NOT MERGED** and ask Marco to choose: **fork review → wait**, **fork review → merge**, or
-**review elsewhere → merge**. Wait for his choice before dispatching a reviewer or merging.
-"Review" alone authorizes review and then waiting; only an explicit merge instruction or selected
-merge route for this task or PR authorizes merging. "Merge from main" updates the working branch;
+**OPEN — NOT MERGED** and ask Marco to choose: **review → pass**, **review → merge**, or
+**review elsewhere → merge**; in the first two, review means fork review. Wait for his choice before
+dispatching a reviewer or merging. "Review" alone means review → pass: stop at a passing review.
+Only an explicit merge instruction or selected merge route for this task or PR authorizes merging.
+"Merge from main" updates the working branch;
 "push to PR" publishes that branch. Neither means merge the PR into `main`.
 
 1. Self-review the full diff and resulting files against Marco's request, run relevant checks, fix
@@ -142,7 +143,7 @@ merge route for this task or PR authorizes merging. "Merge from main" updates th
    Never substitute self-review or claim a fork when no reviewer ran; if
    independent review is unavailable, leave the PR open and identify the needed review.
 3. On a merge route, merge only the exact reviewed head after a passing independent review and
-   required checks, using an expected-head guard. Continue without another "go." On a wait route,
+   required checks, using an expected-head guard. Continue without another "go." On review → pass,
    report **OPEN — NOT MERGED**, the next step, and its owner. Do not claim pending or failed checks
    passed; follow a repository's proven baseline-failure procedure or Marco's explicit override.
 4. After merge or closure, verify remote state, leave the worktree clean, remove it, delete this
