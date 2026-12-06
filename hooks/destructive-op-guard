@@ -307,6 +307,29 @@ def _is_isolated_worktree(cwd):
     )
 
 
+def _ff_merge_companions_safe(segments):
+    """True when every other git segment is one that can't create a ref or
+    change config. The ff-only merge exemption resolves refs before the
+    command runs, so e.g. `git tag origin/main X && git merge --ff-only
+    origin/main` must not inherit it."""
+    for seg in segments:
+        tokens = tokenize(seg)
+        sub = git_subcommand(tokens)
+        if sub is None:
+            continue
+        args = tokens[tokens.index(sub) + 1:] if sub in tokens else []
+        if sub == "branch" and protected_checkout._branch_delete_targets_safe(args):
+            continue
+        if sub == "worktree" and args[:1] in (["list"], ["remove"], ["prune"]):
+            continue
+        if sub == "fetch" and not any(":" in arg for arg in args):
+            continue
+        if sub in protected_checkout.FF_MERGE_COMPANION_SUBCOMMANDS - {"fetch", "worktree"}:
+            continue
+        return False
+    return True
+
+
 def check_git(segments, cwd=None):
     current_cwd = cwd or os.getcwd()
     known_vars = {}
@@ -368,6 +391,12 @@ def check_git(segments, cwd=None):
             current_cwd = changed_cwd
             continue
         sub = git_subcommand(tokenize(seg))
+        if sub == "merge" and "--ff-only" in tokenize(seg) and not _ff_merge_companions_safe(segments):
+            return ask(
+                "[destructive-op-guard] git merge shares this command with a git operation that "
+                "could create or repoint refs or config before the merge runs. Run the merge on "
+                f"its own. Command: {seg.strip()!r}"
+            )
         if sub in protected_checkout.BRANCH_MUTATIONS and not protected_checkout.prompt_free_git(seg, current_cwd):
             return ask(
                 f"[destructive-op-guard] Destructive git operation ('{sub}') requires explicit "

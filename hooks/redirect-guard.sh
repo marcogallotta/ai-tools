@@ -35,8 +35,10 @@ if printf '%s' "$cmd" | grep -Eq '\|[[:space:]]*(python3?|\.venv/bin/python)[[:s
   deny "BLOCKED: pipe into python -c. Write a .py script and run it with .venv/bin/python instead — readable, reusable, no prompt needed."
 fi
 
-# sed -i (in-place file edit)
-if printf '%s' "$first" | grep -Eq '\bsed\b[^|]*-[a-zA-Z]*i'; then
+# sed -i (in-place file edit). sed_in_place.py splits words the way the shell
+# does, so quoting can't hide -i, and only the sed command's own options count
+# (not a later `git log --oneline` or a filename like `dish-incident-log.md`).
+if python3 -I "$(dirname "$(readlink -f "$0")")/sed_in_place.py" "$first"; then
   deny "BLOCKED: sed -i edits files in place. Use the Edit tool instead."
 fi
 

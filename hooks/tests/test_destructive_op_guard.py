@@ -1146,3 +1146,28 @@ class TestActiveTaskGitBoundary:
                             cwd=str(protected_repo["linked"]))
         assert_asked(main, "Destructive git operation")
         assert_asked(explicit, "Destructive git operation")
+
+
+class TestFfOnlyMergeCompanions:
+    """The ff-only merge exemption resolves refs before the command runs, so it
+    must not apply when another part of the same command can repoint them."""
+
+    @pytest.mark.parametrize("command", [
+        "git fetch -q --prune && git merge --ff-only -q origin/main && git log --oneline -1",
+        "git merge --ff-only origin/main; git worktree list | head; git status --short | wc -l",
+        "git merge --ff-only -q origin/main && git worktree remove ../wt && git branch -D old -q",
+    ])
+    def test_routine_cleanup_compound_allowed(self, destructive_op_guard, tracked_main, monkeypatch, capsys, command):
+        assert_allowed(run_hook(destructive_op_guard, command, monkeypatch, capsys, cwd=str(tracked_main["primary"])))
+
+    @pytest.mark.parametrize("command", [
+        "git tag origin/main HEAD && git merge --ff-only origin/main",
+        "git config branch.main.merge refs/heads/x/main && git merge --ff-only",
+        "git branch origin/main HEAD && git merge --ff-only origin/main",
+        "git worktree add -b origin/main ../wt && git merge --ff-only origin/main",
+        "git fetch origin main:refs/tags/origin/main && git merge --ff-only origin/main",
+        "git update-ref refs/heads/origin/main HEAD; git merge --ff-only origin/main",
+    ])
+    def test_ref_changing_companion_asks(self, destructive_op_guard, tracked_main, monkeypatch, capsys, command):
+        decision = run_hook(destructive_op_guard, command, monkeypatch, capsys, cwd=str(tracked_main["primary"]))
+        assert_asked(decision, "[destructive-op-guard]")
