@@ -180,52 +180,6 @@ def _branch_delete_targets_safe(args):
     return not any(re.search(r"(^|[/:])main($|:)", t.lstrip("+")) for t in targets)
 
 
-def _merge_fast_forwards_upstream(args, location_args, cwd):
-    """True when a ``git merge`` is ``--ff-only`` onto the current branch's
-    upstream: no ref (git's default) or a ref that git itself resolves to the
-    same remote-tracking ref as ``@{u}``.
-
-    A fast-forward cannot create a commit or rewrite history, and git
-    refuses when one is impossible. Resolving the ref (rather than matching
-    its name) stops a tag or local branch called ``origin/main`` from moving
-    ``main`` onto an unreviewed commit.
-
-    This resolves refs before the command runs, so destructive-op-guard only
-    applies it when no other part of the command can create or repoint refs
-    or config (see ``FF_MERGE_COMPANION_SUBCOMMANDS``)."""
-    if "--ff-only" not in args:
-        return False
-    refs = []
-    for arg in args:
-        if arg in ("--ff-only", "-q", "--quiet", "-v", "--verbose"):
-            continue
-        if arg.startswith("-"):
-            return False
-        refs.append(arg)
-    if len(refs) > 1:
-        return False
-
-    def full_name(ref):
-        result = _run_git([*location_args, "rev-parse", "--symbolic-full-name", ref], {}, cwd)
-        if not result or result.returncode != 0:
-            return None
-        return result.stdout.strip() or None
-
-    upstream = full_name("@{u}")
-    if not upstream or not upstream.startswith("refs/remotes/"):
-        return False
-    return not refs or full_name(refs[0]) == upstream
-
-
-# Git subcommands that may share a command line with an exempt ff-only merge.
-# None of them can create a ref or change config that would redirect the
-# merge after the hook has resolved it. `git branch` is allowed only as a
-# plain delete (checked separately).
-FF_MERGE_COMPANION_SUBCOMMANDS = {
-    "diff", "fetch", "log", "ls-remote", "merge", "rev-parse", "show", "status", "worktree",
-}
-
-
 def prompt_free_workflow(command, cwd=None):
     segments = [part for part in split_segments(command) if part.strip()]
     if not segments:
@@ -271,8 +225,6 @@ def prompt_free_git(command, cwd):
     if subcommand == "push" and any(arg in ("--all", "--mirror") for arg in args):
         return False
     if subcommand == "branch" and _branch_delete_targets_safe(args):
-        return True
-    if subcommand == "merge" and _merge_fast_forwards_upstream(args, location_args, cwd):
         return True
     if subcommand in {"branch", "checkout", "push", "switch"} and _targets_main(subcommand, args):
         return False

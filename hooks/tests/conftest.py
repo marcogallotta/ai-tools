@@ -102,24 +102,6 @@ def protected_repo(tmp_path, destructive_op_guard, monkeypatch):
 
 
 @pytest.fixture
-def tracked_main(protected_repo, tmp_path):
-    """Primary checkout on main tracking origin/main, plus refs that try to
-    impersonate the upstream: a tag shadowing origin/main, a tag and a local
-    branch named like remote refs, and a second remote's main."""
-    primary = protected_repo["primary"]
-    run = lambda *args: subprocess.run(["git", *args], cwd=primary, check=True, capture_output=True)
-    for name in ("origin", "fork"):
-        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(tmp_path / f"{name}.git")], check=True)
-        run("remote", "add", name, str(tmp_path / f"{name}.git"))
-        run("push", "-q", name, "main")
-    run("fetch", "-q", "--all")
-    run("branch", "-q", "--set-upstream-to=origin/main", "main")
-    run("tag", "review/main")
-    run("branch", "x/main")
-    return protected_repo
-
-
-@pytest.fixture
 def agent_reground(monkeypatch):
     module = load_hook_module("agent-reground")
     # Synthetic repositories provide their shared launcher relative to the
