@@ -180,13 +180,15 @@ def _branch_delete_targets_safe(args):
     return not any(re.search(r"(^|[/:])main($|:)", t.lstrip("+")) for t in targets)
 
 
-def _merge_fast_forwards_upstream(args):
-    """True when a ``git merge`` is ``--ff-only`` onto the upstream: no ref
-    (git's default), ``@{u}``/``@{upstream}``, or ``<remote>/main``.
+def _merge_fast_forwards_upstream(args, location_args, cwd):
+    """True when a ``git merge`` is ``--ff-only`` onto the current branch's
+    upstream: no ref (git's default) or a ref that git itself resolves to the
+    same remote-tracking ref as ``@{u}``.
 
     A fast-forward cannot create a commit or rewrite history, and git
-    refuses when one is impossible. Limiting the target to the upstream
-    keeps it from moving ``main`` onto an arbitrary unreviewed branch."""
+    refuses when one is impossible. Resolving the ref (rather than matching
+    its name) stops a tag or local branch called ``origin/main`` from moving
+    ``main`` onto an unreviewed commit."""
     if "--ff-only" not in args:
         return False
     refs = []
@@ -198,9 +200,17 @@ def _merge_fast_forwards_upstream(args):
         refs.append(arg)
     if not refs:
         return True
-    return len(refs) == 1 and (
-        refs[0] in ("@{u}", "@{upstream}") or re.fullmatch(r"[A-Za-z0-9._-]+/main", refs[0]) is not None
-    )
+    if len(refs) != 1:
+        return False
+
+    def full_name(ref):
+        result = _run_git([*location_args, "rev-parse", "--symbolic-full-name", ref], {}, cwd)
+        if not result or result.returncode != 0:
+            return None
+        return result.stdout.strip() or None
+
+    upstream = full_name("@{u}")
+    return bool(upstream and upstream.startswith("refs/remotes/") and full_name(refs[0]) == upstream)
 
 
 def prompt_free_workflow(command, cwd=None):
@@ -249,7 +259,7 @@ def prompt_free_git(command, cwd):
         return False
     if subcommand == "branch" and _branch_delete_targets_safe(args):
         return True
-    if subcommand == "merge" and _merge_fast_forwards_upstream(args):
+    if subcommand == "merge" and _merge_fast_forwards_upstream(args, location_args, cwd):
         return True
     if subcommand in {"branch", "checkout", "push", "switch"} and _targets_main(subcommand, args):
         return False

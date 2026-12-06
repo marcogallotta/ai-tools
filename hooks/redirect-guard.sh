@@ -35,11 +35,14 @@ if printf '%s' "$cmd" | grep -Eq '\|[[:space:]]*(python3?|\.venv/bin/python)[[:s
   deny "BLOCKED: pipe into python -c. Write a .py script and run it with .venv/bin/python instead — readable, reusable, no prompt needed."
 fi
 
-# sed -i (in-place file edit). Quoted text is dropped and the scan stops at
-# the end of the sed command, so later options (`git log --oneline`) and
-# hyphenated filenames (`dish-incident-log.md`) don't match.
-unquoted=$(printf '%s' "$first" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g")
-if printf '%s' "$unquoted" | grep -Eq '\bsed\b[^|;&]*[[:space:]](-[a-zA-Z]*i|--in-place)'; then
+# sed -i (in-place file edit). Only the sed command's own words are scanned,
+# so later options (`git log --oneline`) and hyphenated filenames
+# (`dish-incident-log.md`) don't match. Escaped characters are dropped, a
+# quoted `sed` is unquoted, then quoted strings are dropped in one
+# left-to-right pass (so an apostrophe inside "..." can't pair with a later
+# quote). `--i` catches GNU's abbreviations of --in-place.
+unquoted=$(printf '%s' "$first" | sed -E "s/\\\\.//g; s/(['\"])sed\\1/sed/g; s/'[^']*'|\"[^\"]*\"//g")
+if printf '%s' "$unquoted" | grep -Eq '\bsed\b[^|;&]*[[:space:]](-[a-zA-Z]*i|--i)'; then
   deny "BLOCKED: sed -i edits files in place. Use the Edit tool instead."
 fi
 

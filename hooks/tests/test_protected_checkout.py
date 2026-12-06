@@ -77,33 +77,65 @@ def test_prompt_free_git_rejects_force_delete_and_implicit_push_from_primary(
     assert not classifier_module.prompt_free_git(command, protected_repo["primary"])
 
 
+@pytest.fixture
+def tracked_main(protected_repo, tmp_path):
+    """Primary checkout on main tracking origin/main, plus refs that try to
+    impersonate the upstream: a tag shadowing origin/main, a tag and a local
+    branch named like remote refs, and a second remote's main."""
+    primary = protected_repo["primary"]
+    run = lambda *args: subprocess.run(["git", *args], cwd=primary, check=True, capture_output=True)
+    for name in ("origin", "fork"):
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(tmp_path / f"{name}.git")], check=True)
+        run("remote", "add", name, str(tmp_path / f"{name}.git"))
+        run("push", "-q", name, "main")
+    run("fetch", "-q", "--all")
+    run("branch", "-q", "--set-upstream-to=origin/main", "main")
+    run("tag", "review/main")
+    run("branch", "x/main")
+    return protected_repo
+
+
 @pytest.mark.parametrize("command", [
     "git merge --ff-only origin/main",
     "git merge --ff-only -q origin/main",
     "git merge -q --ff-only",
     "git merge --ff-only @{u}",
+    "git merge --ff-only refs/remotes/origin/main",
 ])
 def test_prompt_free_git_accepts_ff_only_merge_of_upstream_on_main(
-    classifier_module, protected_repo, command
+    classifier_module, tracked_main, command
 ):
     """Fast-forwarding a clean main to its upstream can't create a commit or
     rewrite history; global policy has agents do it after every merge."""
-    assert classifier_module.prompt_free_git(command, protected_repo["primary"])
+    assert classifier_module.prompt_free_git(command, tracked_main["primary"])
 
 
 @pytest.mark.parametrize("command", [
     "git merge origin/main",
+    "git merge --no-ff origin/main",
     "git merge --ff-only agent/feature",
-    "git merge --ff-only origin/agent/feature",
     "git merge --ff-only --no-verify origin/main",
     "git merge --ff-only origin/main agent/feature",
-    "git merge --no-ff origin/main",
+    "git merge --ff-only review/main",
+    "git merge --ff-only x/main",
+    "git merge --ff-only fork/main",
+    "git merge --ff-only tags/main",
     "git branch -D main -q",
 ])
 def test_prompt_free_git_rejects_other_merges_and_deletes_on_main(
-    classifier_module, protected_repo, command
+    classifier_module, tracked_main, command
 ):
-    assert not classifier_module.prompt_free_git(command, protected_repo["primary"])
+    assert not classifier_module.prompt_free_git(command, tracked_main["primary"])
+
+
+def test_prompt_free_git_rejects_tag_shadowing_upstream(classifier_module, tracked_main):
+    """A tag named origin/main wins git's ref lookup over the remote ref."""
+    subprocess.run(["git", "tag", "origin/main"], cwd=tracked_main["primary"], check=True)
+    assert not classifier_module.prompt_free_git("git merge --ff-only origin/main", tracked_main["primary"])
+
+
+def test_prompt_free_git_rejects_ff_only_merge_without_upstream(classifier_module, protected_repo):
+    assert not classifier_module.prompt_free_git("git merge --ff-only main", protected_repo["primary"])
 
 
 def test_prompt_free_git_accepts_direct_pr_command(classifier_module, protected_repo):

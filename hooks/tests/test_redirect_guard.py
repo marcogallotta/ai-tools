@@ -24,6 +24,14 @@ def decision(command):
     "sed 's/a;b/c/' -i file",
     "sed -n 1p f && sed -i 's/a/b/' f",
     "cd /tmp; sed -i 's/a/b/' file",
+    "sed --in s/a/b/ f",
+    "sed --i s/a/b/ f",
+    "sed --in-pl s/a/b/ f",
+    "'sed' -i s/a/b/ f",
+    '"sed" -i s/a/b/ f',
+    """sed "s/it's/its/" -i f; echo 'done'""",
+    "sed s/a/\\&b/ -i f",
+    "sed s/x\\;/y/ -i f",
 ])
 def test_blocks_in_place_sed(command):
     assert decision(command) == "deny"
