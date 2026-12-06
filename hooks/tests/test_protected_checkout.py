@@ -77,24 +77,6 @@ def test_prompt_free_git_rejects_force_delete_and_implicit_push_from_primary(
     assert not classifier_module.prompt_free_git(command, protected_repo["primary"])
 
 
-@pytest.fixture
-def tracked_main(protected_repo, tmp_path):
-    """Primary checkout on main tracking origin/main, plus refs that try to
-    impersonate the upstream: a tag shadowing origin/main, a tag and a local
-    branch named like remote refs, and a second remote's main."""
-    primary = protected_repo["primary"]
-    run = lambda *args: subprocess.run(["git", *args], cwd=primary, check=True, capture_output=True)
-    for name in ("origin", "fork"):
-        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(tmp_path / f"{name}.git")], check=True)
-        run("remote", "add", name, str(tmp_path / f"{name}.git"))
-        run("push", "-q", name, "main")
-    run("fetch", "-q", "--all")
-    run("branch", "-q", "--set-upstream-to=origin/main", "main")
-    run("tag", "review/main")
-    run("branch", "x/main")
-    return protected_repo
-
-
 @pytest.mark.parametrize("command", [
     "git merge --ff-only origin/main",
     "git merge --ff-only -q origin/main",
@@ -136,6 +118,15 @@ def test_prompt_free_git_rejects_tag_shadowing_upstream(classifier_module, track
 
 def test_prompt_free_git_rejects_ff_only_merge_without_upstream(classifier_module, protected_repo):
     assert not classifier_module.prompt_free_git("git merge --ff-only main", protected_repo["primary"])
+
+
+@pytest.mark.parametrize("command", ["git merge --ff-only", "git merge --ff-only @{u}"])
+def test_prompt_free_git_rejects_ff_only_merge_onto_local_upstream(classifier_module, tracked_main, command):
+    """An upstream repointed at a local branch is not a reviewed remote main."""
+    primary = tracked_main["primary"]
+    subprocess.run(["git", "config", "branch.main.remote", "."], cwd=primary, check=True)
+    subprocess.run(["git", "config", "branch.main.merge", "refs/heads/x/main"], cwd=primary, check=True)
+    assert not classifier_module.prompt_free_git(command, primary)
 
 
 def test_prompt_free_git_accepts_direct_pr_command(classifier_module, protected_repo):

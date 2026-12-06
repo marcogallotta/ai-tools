@@ -188,7 +188,11 @@ def _merge_fast_forwards_upstream(args, location_args, cwd):
     A fast-forward cannot create a commit or rewrite history, and git
     refuses when one is impossible. Resolving the ref (rather than matching
     its name) stops a tag or local branch called ``origin/main`` from moving
-    ``main`` onto an unreviewed commit."""
+    ``main`` onto an unreviewed commit.
+
+    This resolves refs before the command runs, so destructive-op-guard only
+    applies it when no other part of the command can create or repoint refs
+    or config (see ``FF_MERGE_COMPANION_SUBCOMMANDS``)."""
     if "--ff-only" not in args:
         return False
     refs = []
@@ -198,9 +202,7 @@ def _merge_fast_forwards_upstream(args, location_args, cwd):
         if arg.startswith("-"):
             return False
         refs.append(arg)
-    if not refs:
-        return True
-    if len(refs) != 1:
+    if len(refs) > 1:
         return False
 
     def full_name(ref):
@@ -210,7 +212,18 @@ def _merge_fast_forwards_upstream(args, location_args, cwd):
         return result.stdout.strip() or None
 
     upstream = full_name("@{u}")
-    return bool(upstream and upstream.startswith("refs/remotes/") and full_name(refs[0]) == upstream)
+    if not upstream or not upstream.startswith("refs/remotes/"):
+        return False
+    return not refs or full_name(refs[0]) == upstream
+
+
+# Git subcommands that may share a command line with an exempt ff-only merge.
+# None of them can create a ref or change config that would redirect the
+# merge after the hook has resolved it. `git branch` is allowed only as a
+# plain delete (checked separately).
+FF_MERGE_COMPANION_SUBCOMMANDS = {
+    "diff", "fetch", "log", "ls-remote", "merge", "rev-parse", "show", "status", "worktree",
+}
 
 
 def prompt_free_workflow(command, cwd=None):

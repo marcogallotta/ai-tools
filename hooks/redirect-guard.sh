@@ -35,14 +35,10 @@ if printf '%s' "$cmd" | grep -Eq '\|[[:space:]]*(python3?|\.venv/bin/python)[[:s
   deny "BLOCKED: pipe into python -c. Write a .py script and run it with .venv/bin/python instead — readable, reusable, no prompt needed."
 fi
 
-# sed -i (in-place file edit). Only the sed command's own words are scanned,
-# so later options (`git log --oneline`) and hyphenated filenames
-# (`dish-incident-log.md`) don't match. Escaped characters are dropped, a
-# quoted `sed` is unquoted, then quoted strings are dropped in one
-# left-to-right pass (so an apostrophe inside "..." can't pair with a later
-# quote). `--i` catches GNU's abbreviations of --in-place.
-unquoted=$(printf '%s' "$first" | sed -E "s/\\\\.//g; s/(['\"])sed\\1/sed/g; s/'[^']*'|\"[^\"]*\"//g")
-if printf '%s' "$unquoted" | grep -Eq '\bsed\b[^|;&]*[[:space:]](-[a-zA-Z]*i|--i)'; then
+# sed -i (in-place file edit). sed_in_place.py splits words the way the shell
+# does, so quoting can't hide -i, and only the sed command's own options count
+# (not a later `git log --oneline` or a filename like `dish-incident-log.md`).
+if python3 -I "$(dirname "$(readlink -f "$0")")/sed_in_place.py" "$first"; then
   deny "BLOCKED: sed -i edits files in place. Use the Edit tool instead."
 fi
 
