@@ -17,6 +17,7 @@ def test_prompt_free_git_accepts_ordinary_feature_mutations(
 @pytest.mark.parametrize("command", [
     "git branch -D old", "git branch -d old", "git branch -D old feature-2",
     "git branch --delete old", "git branch -Df old",
+    "git branch -D old -q", "git branch -q -d old", "git branch --delete old --quiet",
 ])
 def test_prompt_free_git_accepts_unrelated_branch_delete_from_primary(
     classifier_module, protected_repo, command

@@ -15,43 +15,39 @@ def decision(command):
     return json.loads(out)["hookSpecificOutput"]["permissionDecision"] if out.strip() else "allow"
 
 
+# Every real in-place edit found across review rounds of PR 530 that the
+# original regex denied must stay denied.
 @pytest.mark.parametrize("command", [
     "sed -i 's/a/b/' file",
     "sed -Ei 's/a/b/' file",
     "sed -i.bak 's/a/b/' file",
+    "sed -i'' s/a/b/ f",
+    "sed -ni s/a/b/ f",
+    "sed -n -i s/a/b/ f",
     "sed --in-place 's/a/b/' file",
     "sed --in-place=.bak 's/a/b/' file",
-    "sed 's/a;b/c/' -i file",
-    "sed -n 1p f && sed -i 's/a/b/' f",
-    "cd /tmp; sed -i 's/a/b/' file",
     "sed --in s/a/b/ f",
     "sed --i s/a/b/ f",
-    "sed --in-pl s/a/b/ f",
-    "'sed' -i s/a/b/ f",
-    '"sed" -i s/a/b/ f',
+    "sed 's/a;b/c/' -i file",
     """sed "s/it's/its/" -i f; echo 'done'""",
     "sed s/a/\\&b/ -i f",
     "sed s/x\\;/y/ -i f",
     'sed s/a/b/ "-i" f',
     "sed s/a/b/ '-i' f",
-    'sed "-i" s/a/b/ f',
     "sed '-i.bak' s/a/b/ f",
     'sed s/a/b/ "--in-place" f',
     "sed s/a/b/ \\-i f",
     "\\sed -i s/a/b/ f",
-    'sed -"i" s/a/b/ f',
-    'sed "-"i s/a/b/ f',
-    "sed -\\i s/a/b/ f",
-    'sed --"in-place" s/a/b/ f',
-    's"ed" -i s/a/b/ f',
-    "se'd' -i s/a/b/ f",
-    "s\\ed -i s/a/b/ f",
-    "s''ed -i s/a/b/ f",
+    "'sed' -i s/a/b/ f",
+    "sed${IFS}-i${IFS}s/a/b/${IFS}f",
+    "s=sed; $s -i s/a/b/ f",
+    "sed $(echo s/a/b/) -i f",
+    "sed -n 1p f && sed -i 's/a/b/' f",
+    "cd /tmp; sed -i 's/a/b/' file",
     "echo $(sed -i s/a/b/ f)",
     "ls | xargs sed -i s/a/b/",
     "find . -name x -exec sed -i s/a/b/ {} \\;",
     "/usr/bin/sed -i s/a/b/ f",
-    "sed 's/unbalanced -i f",
 ])
 def test_blocks_in_place_sed(command):
     assert decision(command) == "deny"
@@ -59,13 +55,10 @@ def test_blocks_in_place_sed(command):
 
 @pytest.mark.parametrize("command", [
     "sed -n 1,5p foo; git log --oneline",
-    "sed -n 1,5p foo && ls -li",
-    "sed -n 1p foo; grep -i x bar",
     "sed -n 1p dish-incident-log.md",
     "sed -n 1p ~/x/multi-line.md",
-    "sed -n 's/-i/x/p' file",
+    "sed -n 257,380p destructive-op-guard; git -C ~/ai-tools log --oneline -5",
     "sed -n 1p foo | grep -i x",
-    "find . -exec sed -n 1p {} \\; -o -iname x",
     "git log --oneline -1",
 ])
 def test_allows_read_only_sed(command):

@@ -35,8 +35,11 @@ if printf '%s' "$cmd" | grep -Eq '\|[[:space:]]*(python3?|\.venv/bin/python)[[:s
   deny "BLOCKED: pipe into python -c. Write a .py script and run it with .venv/bin/python instead — readable, reusable, no prompt needed."
 fi
 
-# sed -i (in-place file edit)
-if printf '%s' "$first" | grep -Eq '\bsed\b[^|]*-[a-zA-Z]*i'; then
+# sed -i (in-place file edit). The option's dash must start a word (not follow
+# a letter, digit, dot or dash), so hyphenated filenames like
+# dish-incident-log.md and a later --oneline don't match; `--i` catches
+# --in-place and its abbreviations.
+if printf '%s' "$first" | grep -Eq '\bsed\b[^|]*[^[:alnum:]_.-](-[a-zA-Z]*i|--i)'; then
   deny "BLOCKED: sed -i edits files in place. Use the Edit tool instead."
 fi
 
