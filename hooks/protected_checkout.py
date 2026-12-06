@@ -170,7 +170,7 @@ def _branch_delete_targets_safe(args):
         if any(arg.startswith(flag) for flag in ("-d", "-D", "--delete")):
             has_delete = True
             continue
-        if arg in ("-f", "--force", "-r", "--remotes"):
+        if arg in ("-f", "--force", "-r", "--remotes", "-q", "--quiet"):
             continue
         if arg.startswith("-"):
             return False
@@ -178,6 +178,29 @@ def _branch_delete_targets_safe(args):
     if not has_delete or not targets:
         return False
     return not any(re.search(r"(^|[/:])main($|:)", t.lstrip("+")) for t in targets)
+
+
+def _merge_fast_forwards_upstream(args):
+    """True when a ``git merge`` is ``--ff-only`` onto the upstream: no ref
+    (git's default), ``@{u}``/``@{upstream}``, or ``<remote>/main``.
+
+    A fast-forward cannot create a commit or rewrite history, and git
+    refuses when one is impossible. Limiting the target to the upstream
+    keeps it from moving ``main`` onto an arbitrary unreviewed branch."""
+    if "--ff-only" not in args:
+        return False
+    refs = []
+    for arg in args:
+        if arg in ("--ff-only", "-q", "--quiet", "-v", "--verbose"):
+            continue
+        if arg.startswith("-"):
+            return False
+        refs.append(arg)
+    if not refs:
+        return True
+    return len(refs) == 1 and (
+        refs[0] in ("@{u}", "@{upstream}") or re.fullmatch(r"[A-Za-z0-9._-]+/main", refs[0]) is not None
+    )
 
 
 def prompt_free_workflow(command, cwd=None):
@@ -225,6 +248,8 @@ def prompt_free_git(command, cwd):
     if subcommand == "push" and any(arg in ("--all", "--mirror") for arg in args):
         return False
     if subcommand == "branch" and _branch_delete_targets_safe(args):
+        return True
+    if subcommand == "merge" and _merge_fast_forwards_upstream(args):
         return True
     if subcommand in {"branch", "checkout", "push", "switch"} and _targets_main(subcommand, args):
         return False

@@ -35,8 +35,11 @@ if printf '%s' "$cmd" | grep -Eq '\|[[:space:]]*(python3?|\.venv/bin/python)[[:s
   deny "BLOCKED: pipe into python -c. Write a .py script and run it with .venv/bin/python instead — readable, reusable, no prompt needed."
 fi
 
-# sed -i (in-place file edit)
-if printf '%s' "$first" | grep -Eq '\bsed\b[^|]*-[a-zA-Z]*i'; then
+# sed -i (in-place file edit). Quoted text is dropped and the scan stops at
+# the end of the sed command, so later options (`git log --oneline`) and
+# hyphenated filenames (`dish-incident-log.md`) don't match.
+unquoted=$(printf '%s' "$first" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g")
+if printf '%s' "$unquoted" | grep -Eq '\bsed\b[^|;&]*[[:space:]](-[a-zA-Z]*i|--in-place)'; then
   deny "BLOCKED: sed -i edits files in place. Use the Edit tool instead."
 fi
 

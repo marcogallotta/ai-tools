@@ -17,6 +17,7 @@ def test_prompt_free_git_accepts_ordinary_feature_mutations(
 @pytest.mark.parametrize("command", [
     "git branch -D old", "git branch -d old", "git branch -D old feature-2",
     "git branch --delete old", "git branch -Df old",
+    "git branch -D old -q", "git branch -q -d old", "git branch --delete old --quiet",
 ])
 def test_prompt_free_git_accepts_unrelated_branch_delete_from_primary(
     classifier_module, protected_repo, command
@@ -71,6 +72,35 @@ def test_prompt_free_git_accepts_explicit_non_main_push_from_primary(
     "git push origin",
 ])
 def test_prompt_free_git_rejects_force_delete_and_implicit_push_from_primary(
+    classifier_module, protected_repo, command
+):
+    assert not classifier_module.prompt_free_git(command, protected_repo["primary"])
+
+
+@pytest.mark.parametrize("command", [
+    "git merge --ff-only origin/main",
+    "git merge --ff-only -q origin/main",
+    "git merge -q --ff-only",
+    "git merge --ff-only @{u}",
+])
+def test_prompt_free_git_accepts_ff_only_merge_of_upstream_on_main(
+    classifier_module, protected_repo, command
+):
+    """Fast-forwarding a clean main to its upstream can't create a commit or
+    rewrite history; global policy has agents do it after every merge."""
+    assert classifier_module.prompt_free_git(command, protected_repo["primary"])
+
+
+@pytest.mark.parametrize("command", [
+    "git merge origin/main",
+    "git merge --ff-only agent/feature",
+    "git merge --ff-only origin/agent/feature",
+    "git merge --ff-only --no-verify origin/main",
+    "git merge --ff-only origin/main agent/feature",
+    "git merge --no-ff origin/main",
+    "git branch -D main -q",
+])
+def test_prompt_free_git_rejects_other_merges_and_deletes_on_main(
     classifier_module, protected_repo, command
 ):
     assert not classifier_module.prompt_free_git(command, protected_repo["primary"])

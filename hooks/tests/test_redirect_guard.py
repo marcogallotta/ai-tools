@@ -1,0 +1,42 @@
+"""redirect-guard.sh: blocks shell writes that should use Write/Edit."""
+import json
+import subprocess
+
+import pytest
+
+from conftest import HOOKS_DIR
+
+
+def decision(command):
+    payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
+    out = subprocess.run(
+        [str(HOOKS_DIR / "redirect-guard.sh")], input=payload, capture_output=True, text=True, check=True
+    ).stdout
+    return json.loads(out)["hookSpecificOutput"]["permissionDecision"] if out.strip() else "allow"
+
+
+@pytest.mark.parametrize("command", [
+    "sed -i 's/a/b/' file",
+    "sed -Ei 's/a/b/' file",
+    "sed -i.bak 's/a/b/' file",
+    "sed --in-place 's/a/b/' file",
+    "sed --in-place=.bak 's/a/b/' file",
+    "sed 's/a;b/c/' -i file",
+    "sed -n 1p f && sed -i 's/a/b/' f",
+    "cd /tmp; sed -i 's/a/b/' file",
+])
+def test_blocks_in_place_sed(command):
+    assert decision(command) == "deny"
+
+
+@pytest.mark.parametrize("command", [
+    "sed -n 1,5p foo; git log --oneline",
+    "sed -n 1,5p foo && ls -li",
+    "sed -n 1p foo; grep -i x bar",
+    "sed -n 1p dish-incident-log.md",
+    "sed -n 1p ~/x/multi-line.md",
+    "sed -n 's/-i/x/p' file",
+    "sed -n 1p foo | grep -i x",
+])
+def test_allows_read_only_sed(command):
+    assert decision(command) == "allow"
