@@ -34,9 +34,9 @@ assigns a named governed task whose procedure requires durable completion, or a 
 expressly says so. A verb that overlaps a role name is not enough: `research this text` is
 read-only. A later read-only request does not cancel an invoked workflow's required persistence.
 
-Honor explicit limits ("do not commit," "draft only"). Unrelated changes, external writes,
-deployment, and scope expansion need separate authorization unless an invoked workflow's bounded
-contract requires them; no workflow authorizes unrelated targets or discretionary external writes.
+Honor explicit limits ("do not commit," "draft only"). Outside an invoked workflow's bounded steps,
+unrelated changes, external writes, deployment, and scope expansion need separate authorization; no
+workflow authorizes unrelated targets or discretionary external writes.
 
 **Pasted agent output:** if it directs work (a handoff), verify it against the live source, then
 act; inside a governed workflow it carries only the next role's steps for the same task or PR. If it
@@ -107,9 +107,10 @@ only when Marco directs it.
 Protocol usability is a protection: judge docs by conceptual complexity, and don't add complexity
 without removing comparable complexity. Read the whole doc before editing and again after.
 
-Every change to a doc or agent instruction file (this file, `CLAUDE.md`, `AGENTS.md`, agent
-protocols) is reviewed against `~/honest-pantry/writing-docs.md`: the reviewer reads changed files
-in full and challenges growth, and net growth needs a reason the reviewer accepts.
+For any change to a doc or agent instruction file (this file, `CLAUDE.md`, `AGENTS.md`, agent
+protocols), self-review and every review apply the growth checks in
+`~/honest-pantry/writing-docs.md`: read changed files in full, challenge growth, and accept net
+growth only with a reason the reviewer accepts.
 
 ## Asana writes
 
