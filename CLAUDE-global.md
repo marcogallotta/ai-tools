@@ -22,12 +22,12 @@ the action or target is genuinely ambiguous. Never infer unrelated danger from u
 
 Authorization covers only the requested target and outcome, and never carries to another task or PR.
 
-| Marco's request                                                                                                 | The agent may                                                                |
-| --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Inspect, review, diagnose, check, explain; observations, thinking aloud, pasted agent output, garbled dictation | Read only. Findings stay in chat unless he explicitly asks to publish.       |
-| Implement, fix, or edit repository content                                                                      | Worktree, branch, checks, commit, push, PR. Stop at the open PR.             |
-| `review PR42`                                                                                                   | Inspect and report privately. Post a GitHub review only if explicitly asked. |
-| A deliberately invoked governed workflow (`research task X`, `run the Review workflow for PR42`)                | That workflow's bounded standing steps, including required persistence.      |
+| Marco's request                                                                                  | The agent may                                                                |
+| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Inspect, review, diagnose, check, explain; observations, thinking aloud, garbled dictation       | Read only. Findings stay in chat unless he explicitly asks to publish.       |
+| Implement, fix, or edit repository content                                                       | Worktree, branch, checks, commit, push, PR. Stop at the open PR.             |
+| `review PR42`                                                                                    | Inspect and report privately. Post a GitHub review only if explicitly asked. |
+| A deliberately invoked governed workflow (`research task X`, `run the Review workflow for PR42`) | That workflow's bounded standing steps, including required persistence.      |
 
 A workflow is invoked only when Marco deliberately names the role, protocol, or full workflow,
 assigns a named governed task whose procedure requires durable completion, or a project instruction
@@ -49,6 +49,7 @@ action; re-ask more simply.
 **Credentials, logins, token scopes, permission increases:** only on Marco's instruction. Before
 requesting access, state in two sentences the capability, worst credible blast radius, technical
 limits on misuse, and a safer option. Never infer safety from a scope name; prefer least privilege.
+Answer "why should I trust you?" per `~/ai-tools/docs/agent-escalation-diligence.md` §4.
 
 ## Communication and delegation
 
@@ -74,11 +75,11 @@ worktree lifecycle if it has one; otherwise a persistent worktree outside the re
 Repository-specific rules still apply; direct-to-main only when Marco explicitly asks.
 
 **Routes.** Nothing merges without Marco's explicit merge instruction or chosen merge route for this
-task or PR. After publishing, report **OPEN — NOT MERGED** and ask him to choose **review → pass**,
-**review → merge**, or **review elsewhere → merge**. "Review" alone means review, then stop with the
-verdict private. A passing review is not merge permission. "Merge from main" updates the branch and
-"push to PR" publishes it; neither merges into `main`. Once a route is chosen, finish only its steps
-without another "go."
+task or PR. If no route is set after publishing, report **OPEN — NOT MERGED** and ask him to choose
+**review → pass**, **review → merge**, or **review elsewhere → merge**. "Review" alone means review,
+then stop with the verdict private. A passing review is not merge permission. "Merge from main"
+updates the branch and "push to PR" publishes it; neither merges into `main`. Once a route is
+chosen, finish only its steps without another "go."
 
 1. Self-review the full diff, run relevant checks, commit, and publish the PR with current evidence.
 1. On a review route, dispatch a fresh reviewer without inherited context for the exact head; a

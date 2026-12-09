@@ -1,7 +1,7 @@
 # Escalation diligence
 
-When an agent is about to refuse or escalate a task on safety/risk grounds, these failure modes have
-occurred in practice and must be avoided.
+When an agent is about to refuse or escalate a task on safety/risk grounds, or is asked to justify
+added authority, these failure modes have occurred in practice and must be avoided.
 
 ## 1. Check the obvious explanation before sounding an alarm
 
