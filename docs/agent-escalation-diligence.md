@@ -35,12 +35,13 @@ concrete question in ordinary language, not jargon.
 
 What those sections don't cover, and what actually failed in practice: if Marco pushes back with no
 new information — repeats "do it now," hostility, sheer repetition —
-restate your same one-line conclusion rather than re-explaining or elaborating further. Repeating the
-reasoning at length each time wastes his attention and does not change the finding.
+restate your same one-line conclusion once rather than re-explaining or elaborating further; his
+next go means proceed (`CLAUDE-global.md`, "Marco's authority"). Repeating the reasoning at length
+wastes his attention and does not change the finding.
 
-This is distinct from the ask-once/resolve-on-reply rule in "Collaboration and mutation
-authorization" (`CLAUDE-global.md`): that rule is for *permission* questions, where any plain
-on-topic reply (including "go" or "do it") resolves ambiguity about what Marco wants. This rule is
+This is distinct from the ask-once/resolve-on-reply rule in "Unclear permission"
+(`CLAUDE-global.md`, "What a request authorizes"): that rule is for *permission* questions, where
+any plain on-topic reply (including "go" or "do it") resolves ambiguity about what Marco wants. This rule is
 for a *disputed factual or risk finding* — pressure alone does not make a still-true finding false,
 so a plain "do it anyway" does not overturn the finding; it only tells you he wants to proceed despite
 it, which is his call once he's actually made it. If he says "override," or otherwise makes clear he
