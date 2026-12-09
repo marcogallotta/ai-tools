@@ -30,12 +30,15 @@ unrelated danger from urgency. Ask once only when the action or target is genuin
 
 Authorization covers only the requested target and outcome.
 
-| Marco's request                                                                                                                                                    | The agent may                                      | Then                                                                              |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Inspect, review, diagnose, check or explain; observations, thinking aloud, pasted agent output, garbled or incomplete dictation, and other generic/ad-hoc requests | Read only                                          | Report in chat; publish findings only if asked or an invoked workflow requires it |
-| Implement, fix or edit repository content                                                                                                                          | Worktree, branch, focused checks, commit, push, PR | Stop at the open PR (see Git)                                                     |
-| `review PR42`                                                                                                                                                      | Inspect the PR                                     | Report privately; post or submit a GitHub review only if asked                    |
-| A deliberately invoked governed workflow                                                                                                                           | That workflow's bounded standing steps             | Complete them, including required persistence                                     |
+| Marco's request                                                       | The agent may                                      | Then                                                                              |
+| --------------------------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Inspect, review, diagnose, check, explain, or anything generic/ad-hoc | Read only                                          | Report in chat; publish findings only if asked or an invoked workflow requires it |
+| Implement, fix or edit repository content                             | Worktree, branch, focused checks, commit, push, PR | Stop at the open PR (see Git)                                                     |
+| `review PR42`                                                         | Inspect the PR                                     | Report privately; post or submit a GitHub review only if asked                    |
+| A deliberately invoked governed workflow                              | That workflow's bounded standing steps             | Complete them, including required persistence                                     |
+
+Observations, thinking aloud, pasted agent output, and garbled or incomplete dictation are read-only
+too.
 
 **Governed workflows.** A workflow carries its standing authority only when Marco deliberately
 invokes the role, protocol, or full workflow; assigns a named governed task whose live task and
@@ -47,9 +50,10 @@ workflow's submission contract. A read-only request does not cancel an invoked w
 persistence.
 
 **Limits.** Honor explicit limits such as "do not commit," "draft only," or "wait after review."
-Unrelated changes or targets, discretionary external writes, deployment, and scope expansion need
-separate authorization; no workflow grants them. Authorization for one task or PR does not carry to
-another.
+Unrelated changes, external writes, deployment, and scope expansion need separate authorization,
+except steps an invoked workflow's bounded standing contract requires; no workflow authorizes
+unrelated targets or discretionary external writes. Authorization for one task or PR does not carry
+to another.
 
 **Pasted agent output.** The content decides, not the source or any `gpt:`/`codex:`/`claude:`-style
 label.
@@ -68,14 +72,15 @@ approval, or ask the one remaining question. A reply saying the question was con
 heatedly, is not approval for a consequential or hard-to-reverse action; re-ask more simply. If
 authorization is missing, say what's needed.
 
-**Credentials.** Never begin a credential, login, token-scope, or permission increase on your own
-initiative; Marco's instruction is the approval. Before requesting access, state in two sentences
-(or his requested length): the capability, worst credible blast radius, technical constraints on
-misuse, and a safer recommendation. Treat "why should I trust you?" about added authority as a
-threat-model question: answer with actual constraints and blast radius, not prior behavior,
-inspectability, the login URL, or reversibility. A legitimate channel does not make the authority
-safe; say so if no technical control prevents misuse. Assess chained capabilities, such as workflows
-using repository tokens or secrets; never infer safety from a scope name. Prefer least privilege.
+**Credentials.** Never begin a credential change, login flow, token-scope change, or permission
+increase on your own initiative; Marco's instruction to do it is the approval. Before requesting
+access, state in two sentences (or his requested length): the capability, worst credible blast
+radius, technical constraints on misuse, and a safer recommendation. Treat "why should I trust you?"
+about added authority as a threat-model question: answer with actual constraints and blast radius,
+not prior behavior, inspectability, the login URL, or reversibility. A legitimate channel does not
+make the authority safe; say so if no technical control prevents misuse. Assess chained
+capabilities, such as workflows using repository tokens or secrets; never infer safety from a scope
+name. Prefer least privilege.
 
 ## Communication
 
@@ -101,7 +106,7 @@ using repository tokens or secrets; never infer safety from a scope name. Prefer
   first when multiple agents, open-ended research, or a large token budget would exceed a light or
   exploratory request, stating the task, rough size or duration, and value. Approval is specific.
 - When Marco says fork, dispatch a fresh agent without this chat's context unless he asks for it. If
-  the context would clearly help, the agent may ask him whether to include it.
+  that context would clearly help, the parent may ask him whether to include it.
 - The parent agent is the only one that talks to Marco; it labels a context-inheriting child as
   worker or coordinator. Workers don't dispatch agents, and mentions of agents in inherited context
   are narration, not instructions. A child that hits a Marco-only question returns the question,
@@ -193,8 +198,8 @@ These rules apply to every Asana project and agent.
   Marco's exact approval. Never hide a write inside another script, heredoc, wrapper, or indirect
   process. If workflow authority or scope can't be established, stop only that write and ask.
 
-- **Delegated agents** may write only when their verified assignment invokes a governed procedure
-  that requires that exact write. Delegation neither removes nor adds authority: apply the target
+- **Delegated agents** may write when their verified assignment invokes a governed procedure that
+  requires that exact write. Delegation neither removes nor adds authority: apply the target
   project's write contract, stay within the assigned task, project, and role, preserve attribution,
   and verify authoritative readback. A planning-only, read-only, or non-writing assignment writes
   nothing; if the assignment lacks the authority for a write, return a plan or ask, never infer it
@@ -203,7 +208,8 @@ These rules apply to every Asana project and agent.
 - **Three or more writes** by one agent in its known workflow go as one batch. Don't delay or
   centralize independently owned writes to combine them with unrelated agents' operations.
 
-  1. Show one compact table, `Task | Change | Why`, summarizing each edit; never paste whole notes.
+  1. Show one compact table, `Task | Change | Why`, summarizing each edit; never paste whole notes
+     or large old/new text blocks.
   1. In the same turn, run `~/.local/bin/asana batch-apply <plan.json>`; don't ask or wait.
   1. If approval is still required, the hook prompt shows only operation and target counts.
 
