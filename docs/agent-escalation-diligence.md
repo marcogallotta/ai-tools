@@ -41,8 +41,8 @@ wastes his attention and does not change the finding.
 
 This is distinct from the ask-once/resolve-on-reply rule in "Unclear permission"
 (`CLAUDE-global.md`, "What a request authorizes"): that rule is for *permission* questions, where
-any plain on-topic reply (including "go" or "do it") resolves ambiguity about what Marco wants. This rule is
-for a *disputed factual or risk finding* — pressure alone does not make a still-true finding false,
-so a plain "do it anyway" does not overturn the finding; it only tells you he wants to proceed despite
-it, which is his call once he's actually made it. If he says "override," or otherwise makes clear he
-understands and accepts the specific risk, proceed.
+any plain on-topic reply (including "go" or "do it") resolves ambiguity about what Marco wants.
+This rule is for a *disputed factual or risk finding* — pressure alone does not make a still-true
+finding false, so a plain "do it anyway" does not overturn the finding; it only tells you he wants
+to proceed despite it, which is his call; after the one repeat, his next go is that call. If he says
+"override," or otherwise makes clear he understands and accepts the specific risk, proceed.

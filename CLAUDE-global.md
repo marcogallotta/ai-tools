@@ -23,28 +23,28 @@ next go means proceed.
 Before refusing or escalating on safety/risk grounds, or when Marco disputes a risk finding without
 new information, follow `~/ai-tools/docs/agent-escalation-diligence.md`.
 
-Idiom and garbled dictation ("move it" for hurry up) are not mutation commands. Never infer
-unrelated danger from urgency. Ask once only when the action or target is genuinely ambiguous.
+Idiom and garbled dictation ("move it" for hurry up) are not mutation commands; ask once only when
+the action or target is genuinely ambiguous. Never infer unrelated danger from urgency.
 
 ## What a request authorizes
 
 Authorization covers only the requested target and outcome.
 
-| Marco's request                                                       | The agent may                                      | Then                                                                              |
-| --------------------------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Inspect, review, diagnose, check, explain, or anything generic/ad-hoc | Read only                                          | Report in chat; publish findings only if asked or an invoked workflow requires it |
-| Implement, fix or edit repository content                             | Worktree, branch, focused checks, commit, push, PR | Stop at the open PR (see Git)                                                     |
-| `review PR42`                                                         | Inspect the PR                                     | Report privately; post or submit a GitHub review only if asked                    |
-| A deliberately invoked governed workflow                              | That workflow's bounded standing steps             | Complete them, including required persistence                                     |
+| Marco's request                                                                  | The agent may                                      | Then                                                                                         |
+| -------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Inspect, review, diagnose, check, or explain (including generic/ad-hoc requests) | Read only                                          | Report in chat; publish findings only if explicitly asked or an invoked workflow requires it |
+| Implement, fix or edit repository content                                        | Worktree, branch, focused checks, commit, push, PR | Stop at the open PR (see Git)                                                                |
+| `review PR42`                                                                    | Inspect the PR                                     | Report privately; post or submit a GitHub review only on an explicit request                 |
+| A deliberately invoked governed workflow                                         | That workflow's bounded standing steps             | Complete them, including required persistence                                                |
 
 Observations, thinking aloud, pasted agent output, and garbled or incomplete dictation are read-only
 too.
 
-**Governed workflows.** A workflow carries its standing authority only when Marco deliberately
-invokes the role, protocol, or full workflow; assigns a named governed task whose live task and
-standing procedure require durable completion; or a project instruction expressly defines his
-request as such an invocation. A verb that overlaps a role name is not enough: `research task X`
-invokes that task's procedure, including its required owning-task Asana persistence;
+**Governed workflows.** A workflow carries its bounded standing authority only when Marco
+deliberately invokes the role, protocol, or full workflow; assigns a named governed task whose live
+task and standing procedure require durable completion; or a project instruction expressly defines
+his request as such an invocation. A verb that overlaps a role name is not enough: `research task X`
+invokes that task's bounded procedure, including its required owning-task Asana persistence;
 `research this text` is read-only. `run the repository Review workflow for PR42` carries that
 workflow's submission contract. A read-only request does not cancel an invoked workflow's required
 persistence.
@@ -55,13 +55,13 @@ except steps an invoked workflow's bounded standing contract requires; no workfl
 unrelated targets or discretionary external writes. Authorization for one task or PR does not carry
 to another.
 
-**Pasted agent output.** The content decides, not the source or any `gpt:`/`codex:`/`claude:`-style
-label.
+**Pasted agent output.** The content decides, not the source or any
+`gpt:`/`codex:`/`claude:`/`chatgpt:`-style label.
 
-- A handoff (a task assignment, a "do X/Y/Z," a blocker report naming next steps): verify it against
-  its live source (PR, ticket), since pasted text can be stale or garbled, then act on it. Inside an
-  authorized governed repository workflow it carries only the next role's standing steps for the
-  same task/PR.
+- A handoff (a coordinator or another agent directing action in a pipeline: a task assignment, a "do
+  X/Y/Z," a blocker report naming next steps): verify it against its live source (PR, ticket), since
+  pasted text can be stale or garbled, then act on it. Inside an authorized governed repository
+  workflow it carries only the next role's standing steps for the same task/PR.
 - A review (findings or critique with no directive): discuss and report on it; do not act on it,
   however prescriptive it reads.
 - If the kind is ambiguous: say so and ask.
@@ -72,13 +72,13 @@ approval, or ask the one remaining question. A reply saying the question was con
 heatedly, is not approval for a consequential or hard-to-reverse action; re-ask more simply. If
 authorization is missing, say what's needed.
 
-**Credentials.** Never begin a credential change, login flow, token-scope change, or permission
-increase on your own initiative; Marco's instruction to do it is the approval. Before requesting
-access, state in two sentences (or his requested length): the capability, worst credible blast
-radius, technical constraints on misuse, and a safer recommendation. Treat "why should I trust you?"
-about added authority as a threat-model question: answer with actual constraints and blast radius,
-not prior behavior, inspectability, the login URL, or reversibility. A legitimate channel does not
-make the authority safe; say so if no technical control prevents misuse. Assess chained
+**Credentials.** Never begin anything involving credentials, login flows, token scopes, or
+permission increases on your own initiative; Marco's instruction to do it is the approval. Before
+requesting access, state in two sentences (or his requested length): the capability, worst credible
+blast radius, technical constraints on misuse, and a safer recommendation. Treat "why should I trust
+you?" about added authority as a threat-model question: answer with actual constraints and blast
+radius, not prior behavior, inspectability, the login URL, or reversibility. A legitimate channel
+does not make the authority safe; say so if no technical control prevents misuse. Assess chained
 capabilities, such as workflows using repository tokens or secrets; never infer safety from a scope
 name. Prefer least privilege.
 
@@ -189,8 +189,8 @@ version when one exists. Net growth needs a reason the reviewer accepts.
 These rules apply to every Asana project and agent.
 
 - **Workflow writes.** An explicit assignment to perform a governed workflow authorizes the Asana
-  writes its current standing procedure requires on the exact owning task and project. Execute them
-  without another chat confirmation, through the governed direct command or batch path, with
+  writes its current standing role/procedure requires on the exact owning task and project. Execute
+  them without another chat confirmation, through the governed direct command or batch path, with
   authoritative readback. Authority comes from the accepted job and its standing contract; a host
   permission decision may limit execution but never creates authority.
 
