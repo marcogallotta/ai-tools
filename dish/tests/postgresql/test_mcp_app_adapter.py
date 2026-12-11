@@ -151,6 +151,10 @@ def test_mcp_tool_inventory_is_exact_postgresql_connected_contract():
     assert "new client.run_id" in _tool("unarchive")["description"]
     assert "complete currently cooked Dish inventory" in _tool("query")["description"]
     assert "cook logs determine actual cook timing" in _tool("cooked-updates")["description"]
+    assert "Alternate names are not searched" in _tool("search")["description"]
+    assert "Alternate names are not searched" in (
+        _tool("search")["inputSchema"]["properties"]["arguments"]["properties"]["query"]["description"]
+    )
 
 
 def test_server_instructions_require_current_turn_dish_discovery():

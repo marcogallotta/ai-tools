@@ -891,6 +891,10 @@ def test_postgresql_action_search_all_scope_finds_cooked_and_archived_dishes(
             stop_server(server, thread)
     for status, result in ((legacy_status, legacy_result), (native_status, native_result)):
         assert status == 200 and result["ok"] is True
+        assert result["data"]["coverage"] == {
+            "corpus": "all_current_dishes", "searched_fields": ["current_canonical_title"],
+            "alternate_names_searched": False, "exhausted": True,
+        }
         assert {row["dish_id"]: row["status"] for row in result["data"]["results"]} == {
             str(cooked_id): "cooked", str(archived_id): "archived",
         }
