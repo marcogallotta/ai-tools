@@ -89,7 +89,7 @@ class ConnectedCommandSpec:
 _READ_DESCRIPTIONS = {
     "sections": "List current Dish sections from PostgreSQL authority.",
     "section-tasks": "List current Dishes in one section using exact returned identifiers.",
-    "search": "Search current Dish titles; scope=all includes cooked and archived records for duplicate checks.",
+    "search": "Search current canonical Dish titles only; scope=all includes active, cooked, completed, and archived records. Alternate names are not searched.",
     "query": "Query the complete currently cooked Dish inventory for history and duplicate checks.",
     "cooked-updates": (
         "List paginated cooked-history updates for candidate discovery; cook logs determine actual "

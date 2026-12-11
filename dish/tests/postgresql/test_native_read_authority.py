@@ -4,6 +4,7 @@ import uuid
 from collections.abc import Iterator
 
 import pytest
+from sqlalchemy import update
 
 from dish_pg import models
 from dish_pg.database import session_scope
@@ -133,6 +134,10 @@ def test_native_title_search_all_scope_finds_inactive_dishes_without_changing_de
             query="task", page_size=2, cursor=None, scope="all"
         )
         assert first is not None and first["next_cursor"] is not None
+        assert first["coverage"] == {
+            "corpus": "all_current_dishes", "searched_fields": ["current_canonical_title"],
+            "alternate_names_searched": False, "exhausted": False,
+        }
         with pytest.raises(InvalidCursor):
             port.reads.native_search(
                 query="task", page_size=2, cursor=first["next_cursor"]
@@ -141,11 +146,74 @@ def test_native_title_search_all_scope_finds_inactive_dishes_without_changing_de
             query="task", page_size=2, cursor=first["next_cursor"], scope="all"
         )
         assert second is not None and second["next_cursor"] is None
+        assert second["coverage"]["exhausted"] is True
         found = {row["dish_id"]: row["status"] for row in first["results"] + second["results"]}
         assert found == {
             str(task_ids["active"]): "active", str(task_ids["completed"]): "completed",
             str(cooked_id): "cooked", str(archived_id): "archived",
         }
+        empty = port.reads.native_search(query="no such canonical title", page_size=1, cursor=None, scope="all")
+        assert empty is not None and empty["results"] == [] and empty["next_cursor"] is None
+        assert empty["coverage"]["exhausted"] is True
+        assert empty["coverage"]["alternate_names_searched"] is False
+
+
+def test_native_all_search_rejects_content_changes_between_pages(workflow_db) -> None:
+    factory, ids, context, _task_id = workflow_db
+    with session_scope(factory) as session:
+        native = _install_native_read_authority(session, ids, context, section_ids=(context["section_id"],))
+        _add_native_task(session, ids, context, section_id=context["section_id"],
+                         catalog_version_id=native["catalog_version_id"], title="Search task alpha")
+        second_id = _add_native_task(session, ids, context, section_id=context["section_id"],
+                                     catalog_version_id=native["catalog_version_id"], title="Search task beta")
+        port = _port(session, ids)
+
+        def first_page():
+            page = port.reads.native_search(query="task", page_size=1, cursor=None, scope="all")
+            assert page is not None and page["next_cursor"]
+            return page["next_cursor"]
+
+        def stale(cursor):
+            with pytest.raises(InvalidCursor, match="retry from the first page"):
+                port.reads.native_search(query="task", page_size=1, cursor=cursor, scope="all")
+
+        cursor = first_page()
+        with pytest.raises(InvalidCursor):
+            port.reads.native_search(query="other", page_size=1, cursor=cursor, scope="all")
+        with pytest.raises(InvalidCursor):
+            port.reads.native_search(query="task", page_size=2, cursor=cursor, scope="all")
+        state = session.get(models.DishState, (context["generation_id"], second_id))
+        assert state is not None
+        previous = session.get(models.ContentVersion, state.current_content_version_id)
+        assert previous is not None
+        next_version_id = _next(ids)
+        session.add(models.DishMutationReceipt(
+            generation_id=context["generation_id"], task_id=second_id, dish_version=2,
+            source_route="import", import_run_id=context["import_run_id"],
+            command_execution_id=None, content_changed=True, placement_changed=False,
+            completion_changed=False, archive_changed=False, occurred_at=NOW,
+        ))
+        session.flush()
+        session.add(models.ContentVersion(
+            content_version_id=next_version_id, generation_id=context["generation_id"],
+            task_id=second_id, representation_kind="document", title="Search task aardvark",
+            body=previous.body, identity_scheme=previous.identity_scheme,
+            content_identity=content_identity("Search task aardvark", previous.body),
+            creator_route="import", import_run_id=context["import_run_id"],
+            command_execution_id=None, predecessor_content_version_id=previous.content_version_id,
+            contract_binding_id=context["binding_id"], created_dish_version=2, created_at=NOW,
+        ))
+        session.flush()
+        session.execute(update(models.DishState).where(models.DishState.task_id == second_id)
+                        .values(current_content_version_id=next_version_id, dish_version=2))
+        session.flush()
+        stale(cursor)
+
+        cursor = first_page()
+        _add_native_task(session, ids, context, section_id=context["section_id"],
+                         catalog_version_id=native["catalog_version_id"], title="Search task gamma")
+        session.flush()
+        stale(cursor)
 
 
 def test_legacy_title_search_all_scope_finds_completed_and_archived_dishes(workflow_db) -> None:
@@ -181,6 +249,37 @@ def test_legacy_title_search_all_scope_finds_completed_and_archived_dishes(workf
         found = {row["dish_id"]: row["status"] for row in
                  first.data["results"] + second.data["results"]}
         assert found == {str(cooked_id): "cooked", str(archived_id): "archived"}
+
+
+def test_legacy_all_search_rejects_status_and_archive_changes(workflow_db) -> None:
+    factory, ids, context, cooked_id = workflow_db
+    with session_scope(factory) as session:
+        archived_id = _import_one(session, ids, context, asana_gid="123456790").task_id
+        run_id = _next(ids)
+        _register_run(session, generation_id=context["generation_id"], run_id=run_id)
+        port = _port(session, ids)
+        service = object.__new__(PostgresRuntimeService)
+        service._cursor_secret = b"legacy-search-test-secret-is-at-least-32-bytes"
+
+        def first_page():
+            result = service._execute_search(session, {"query": "imported task", "page_size": 1, "scope": "all"})
+            assert result.ok and result.data["next_cursor"]
+            return result.data["next_cursor"]
+
+        def stale(cursor):
+            result = service._execute_search(session, {"query": "imported task", "page_size": 1,
+                                                       "scope": "all", "cursor": cursor})
+            assert not result.ok and result.code == "INVALID_ARGUMENT"
+            assert "retry from the first page" in result.data["message"]
+
+        cursor = first_page()
+        assert port.execute(_call("cooked", run_id=run_id, request_id=_next(ids),
+                                  arguments={"dish_id": str(cooked_id), "agent": "codex"})).ok
+        stale(cursor)
+        cursor = first_page()
+        assert port.execute(_call("archive", run_id=run_id, request_id=_next(ids),
+                                  arguments={"dish_id": str(archived_id), "agent": "codex"})).ok
+        stale(cursor)
 
 
 def test_native_pointer_moves_ordinary_reads_to_native_catalog(workflow_db) -> None:

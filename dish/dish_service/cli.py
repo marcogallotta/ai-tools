@@ -218,7 +218,7 @@ def build_parser() -> JsonArgumentParser:
 
     search = subparsers.add_parser(
         SEARCH_COMMAND,
-        help="search current Dish titles; --scope all includes cooked and archived records",
+        help="search current canonical Dish titles only; --scope all includes cooked, completed, and archived records (no alternate names)",
     )
     search.add_argument("query")
     search.add_argument(

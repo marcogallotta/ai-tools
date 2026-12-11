@@ -50,7 +50,7 @@ from .command_port_common import task_reference_from_dish
 from .database import DatabaseSettings, create_database_engine, session_factory, session_scope
 from .frontend_board_query import FrontendBoardQuery
 from .openapi import postgres_action_openapi
-from .read_model import InvalidCursor, PostgresReadModel, ReadModelError
+from .read_model import InvalidCursor, PostgresReadModel, ReadModelError, search_coverage, stable_search_page
 from .stage_context import stage_context_for_start
 from .workflow import (
     RequestIdentityConflict,
@@ -859,10 +859,11 @@ class PostgresRuntimeService:
                 .where(models.DishTask.existence_state.in_(("ordinary", "isolated")),
                        func.lower(models.ContentVersion.title).contains(normalized_query, autoescape=True))
                 .order_by(func.lower(models.ContentVersion.title), models.DishTask.task_id)
-                .offset(offset).limit(page_size + 1)
-            ).all()
-            has_more = len(rows) > page_size
-            visible = rows[:page_size]
+            )
+            fingerprint, visible, has_more = stable_search_page(rows, offset, page_size)
+            if cursor is not None and payload.get("result_fingerprint") != fingerprint:
+                return CommandResult(False, SEARCH_COMMAND, "INVALID_ARGUMENT", 400,
+                                     {"message": "search results changed; retry from the first page", "field": "cursor"})
         else:
             facts = board.search_titles(
                 query=query, projection_delay=_SEARCH_PROJECTION_DELAY,
@@ -932,6 +933,7 @@ class PostgresRuntimeService:
                     "query": normalized_query,
                     "page_size": page_size,
                     **({"scope": scope} if scope == "all" else {}),
+                    **({"result_fingerprint": fingerprint} if scope == "all" else {}),
                     "offset": offset + page_size,
                 }
             )
@@ -945,6 +947,7 @@ class PostgresRuntimeService:
                 "scope": scope,
                 "results": results,
                 "next_cursor": next_cursor,
+                "coverage": search_coverage(scope, next_cursor),
                 "page_size": page_size,
                 "generation_id": str(context.generation_id),
                 "registry_version_id": str(context.registry_version_id),
