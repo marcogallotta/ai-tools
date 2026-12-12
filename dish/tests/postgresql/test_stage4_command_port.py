@@ -1942,6 +1942,110 @@ def test_safe_reclaim_is_postgresql_native_different_run_recovery(workflow_db, m
         assert claimed.data["claimed_prepared_successor"] is True
 
 
+def test_safe_reclaimed_change_intent_uses_only_exact_committed_successor_claim(
+    workflow_db,
+) -> None:
+    factory, ids, context, task_id = workflow_db
+    with session_scope(factory) as session:
+        port, _signed = _signed_ready_baseline(session, ids, context, task_id)
+        source_run, started = _start_change(port, ids, context, task_id)
+        successor_run = _next(ids)
+        _register_run(
+            session,
+            generation_id=context["generation_id"],
+            run_id=successor_run,
+            owner="successor-owner",
+            agent="gpt",
+        )
+        later = NOW + timedelta(minutes=11)
+        reclaimed = port.execute(CommandCall(
+            command_name="safe-reclaim",
+            arguments={
+                "submission_id": started.data["operation_id"],
+                "lease_id": started.data["lease_id"],
+                "agent": "gpt",
+            },
+            owner_id="successor-owner",
+            principal_class="agent",
+            run_id=successor_run,
+            request_id=_next(ids),
+            now=later,
+        ))
+        assert reclaimed.ok, (reclaimed.code, reclaimed.data)
+        successor_id = uuid.UUID(reclaimed.data["successor_operation_id"])
+        successor = session.get(wf.WorkflowOperation, successor_id)
+        with pytest.raises(CommandRuleError) as error:
+            port._change_intent(successor)
+        assert error.value.code == "CHANGE_INTENT_MISSING"
+
+        claimed = port.execute(CommandCall(
+            command_name="start",
+            arguments={
+                "task_id": str(task_id),
+                "prepared_operation_id": str(successor_id),
+                "kind": "change",
+                "agent": "gpt",
+                "change_level": "large",
+                "change_reason": "use full-fat yoghurt",
+            },
+            owner_id="successor-owner",
+            principal_class="agent",
+            run_id=successor_run,
+            request_id=_next(ids),
+            now=later,
+        ))
+        assert claimed.ok, (claimed.code, claimed.data)
+        assert port._change_intent(successor) == ("large", "use full-fat yoghurt")
+
+        claim = session.scalar(select(wf.CommandExecution).where(
+            wf.CommandExecution.operation_id == successor_id,
+            wf.CommandExecution.command_name == "start",
+            wf.CommandExecution.status == "committed",
+        ))
+        original_intent = claim.canonical_intent
+        for bad_arguments in (
+            {**original_intent["arguments"], "prepared_operation_id": str(uuid.uuid4())},
+            {**original_intent["arguments"], "change_reason": ""},
+        ):
+            claim.canonical_intent = {**original_intent, "arguments": bad_arguments}
+            with pytest.raises(CommandRuleError) as error:
+                port._change_intent(successor)
+            assert error.value.code == "CHANGE_INTENT_MISSING"
+        claim.canonical_intent = original_intent
+
+        actor = session.scalar(select(wf.OperationActorFact).where(
+            wf.OperationActorFact.command_execution_id == claim.execution_id,
+        ))
+        original_agent = actor.agent
+        actor.agent = "unrelated-agent"
+        with pytest.raises(CommandRuleError) as error:
+            port._change_intent(successor)
+        assert error.value.code == "CHANGE_INTENT_MISSING"
+        actor.agent = original_agent
+
+        claim.status = "failed"
+        with pytest.raises(CommandRuleError) as error:
+            port._change_intent(successor)
+        assert error.value.code == "CHANGE_INTENT_MISSING"
+        claim.status = "committed"
+
+        duplicate_id = _claimed_execution(
+            session, ids, context, task_id, command_name="start"
+        )
+        duplicate = session.get(wf.CommandExecution, duplicate_id)
+        duplicate.operation_id = successor_id
+        duplicate.status = "committed"
+        duplicate.claim_owner = None
+        duplicate.claim_token = None
+        duplicate.claim_expires_at = None
+        duplicate.terminal_at = later
+        duplicate.canonical_intent = original_intent
+        session.flush()
+        with pytest.raises(CommandRuleError) as error:
+            port._change_intent(successor)
+        assert error.value.code == "CHANGE_INTENT_MISSING"
+
+
 def test_postgresql_governed_large_change_without_marco_decision_returns_to_chat(
     workflow_db, monkeypatch
 ) -> None:

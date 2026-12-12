@@ -2161,6 +2161,80 @@ class PostgresCommandPort(PostgresCommandReadMixin):
                 "change operation is missing its durable start execution",
             )
         start_execution = self.session.get(wf.CommandExecution, creation_execution_id)
+        if start_execution is not None and start_execution.command_name == "safe-reclaim":
+            edge = self.session.scalar(
+                select(wf.OperationSuccessionEdge).where(
+                    wf.OperationSuccessionEdge.successor_operation_id == operation.operation_id
+                )
+            )
+            attempt = (
+                self.session.get(wf.AbandonmentAttempt, edge.abandonment_id)
+                if edge is not None else None
+            )
+            if (
+                edge is None
+                or edge.claim_mode != "operation"
+                or edge.task_id != operation.task_id
+                or edge.source_operation_id != operation.predecessor_operation_id
+                or edge.published_by_execution_id != creation_execution_id
+                or attempt is None
+                or attempt.state != "completed"
+                or attempt.generation_id != operation.generation_id
+                or attempt.task_id != operation.task_id
+                or attempt.source_operation_id != operation.predecessor_operation_id
+                or attempt.command_execution_id != creation_execution_id
+                or attempt.successor_operation_id != operation.operation_id
+                or start_execution.status != "committed"
+                or start_execution.generation_id != operation.generation_id
+                or start_execution.task_id != operation.task_id
+            ):
+                raise CommandRuleError(
+                    "CHANGE_INTENT_MISSING",
+                    "change successor is missing completed succession evidence",
+                )
+            claims = list(self.session.scalars(
+                select(wf.CommandExecution).where(
+                    wf.CommandExecution.operation_id == operation.operation_id,
+                    wf.CommandExecution.command_name == "start",
+                    wf.CommandExecution.status == "committed",
+                )
+            ))
+            if len(claims) != 1:
+                raise CommandRuleError(
+                    "CHANGE_INTENT_MISSING",
+                    "change successor requires one committed start claim",
+                )
+            claim = claims[0]
+            claim_args = dict(claim.canonical_intent.get("arguments") or {})
+            request = self.session.get(wf.ServiceRequest, claim.request_id)
+            actors = list(self.session.scalars(
+                select(wf.OperationActorFact).where(
+                    wf.OperationActorFact.command_execution_id == claim.execution_id,
+                    wf.OperationActorFact.operation_id == operation.operation_id,
+                    wf.OperationActorFact.actor_role == "author",
+                )
+            ))
+            if (
+                claim.status != "committed"
+                or claim.generation_id != operation.generation_id
+                or claim.task_id != operation.task_id
+                or claim.contract_binding_id != operation.contract_binding_id
+                or claim_args.get("prepared_operation_id") != str(operation.operation_id)
+                or claim_args.get("dish_id", claim_args.get("task_id")) != str(operation.task_id)
+                or claim_args.get("kind") != "change"
+                or request is None
+                or request.generation_id != operation.generation_id
+                or request.command_name != "start"
+                or len(actors) != 1
+                or actors[0].run_id != request.run_id
+                or actors[0].owner_id != request.owner_id
+                or actors[0].agent != claim_args.get("agent")
+            ):
+                raise CommandRuleError(
+                    "CHANGE_INTENT_MISSING",
+                    "change successor start claim does not match its authority",
+                )
+            start_execution = claim
         intent = dict(start_execution.canonical_intent) if start_execution is not None else {}
         arguments = dict(intent.get("arguments") or {})
         change_level = str(arguments.get("change_level") or "").strip()
