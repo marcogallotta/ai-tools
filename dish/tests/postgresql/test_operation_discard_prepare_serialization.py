@@ -13,6 +13,7 @@ from dish_pg.transition import ProjectionService
 from tests.support.canonical import TASK
 from tests.support.postgresql.command import _add_verification_queue
 from tests.support.postgresql.workflow import NOW, _next, _register_run, workflow_db
+from tests.postgresql.test_stage4_command_port import _signed_ready_baseline
 
 SECRET = b"operation-serialization-secret-32"
 
@@ -270,6 +271,63 @@ def test_failed_validation_prepare_can_be_discarded_without_erasing_audit(
         assert (outcome.outcome_class, outcome.result_code) == (
             "rule_error",
             "VALIDATION_FAILED",
+        )
+        assert _artifact_counts(session, operation_id) == (0, 0, 0)
+
+
+def test_missing_change_intent_prepare_can_be_discarded_without_erasing_audit(
+    workflow_db,
+) -> None:
+    factory, ids, context, task_id = workflow_db
+    with session_scope(factory) as session:
+        port, _signed = _signed_ready_baseline(session, ids, context, task_id)
+        author_run, admin_run = _next(ids), _next(ids)
+        _register_run(session, generation_id=context["generation_id"], run_id=author_run)
+        _register_run(
+            session, generation_id=context["generation_id"], run_id=admin_run,
+            owner="Marco",
+        )
+        started = port.execute(
+            CommandCall(
+                command_name="start",
+                arguments={"task_id": str(task_id), "kind": "change", "agent": "claude"},
+                owner_id="owner-1", principal_class="agent", run_id=author_run,
+                request_id=_next(ids), now=NOW + timedelta(seconds=1),
+            )
+        )
+        assert started.ok, (started.code, started.data)
+        operation_id = uuid.UUID(started.data["operation_id"])
+
+    failed_request_id = _next(ids)
+    with session_scope(factory) as session:
+        failed = _port(session, ids).execute(
+            _call(
+                "prepare", run_id=author_run, request_id=failed_request_id,
+                task_id=task_id, operation_id=operation_id, owner_id="owner-1",
+                principal_class="agent", at=NOW + timedelta(seconds=2),
+            )
+        )
+        assert (failed.ok, failed.code) == (False, "CHANGE_INTENT_MISSING")
+
+    with session_scope(factory) as session:
+        discarded = _port(session, ids).execute(
+            _call(
+                "discard", run_id=admin_run, request_id=_next(ids),
+                task_id=task_id, operation_id=operation_id, owner_id="Marco",
+                principal_class="admin", at=NOW + timedelta(seconds=3),
+            )
+        )
+        assert discarded.ok, (discarded.code, discarded.data)
+        assert discarded.data["preserved_failed_prepare_attempts"] == 1
+        operation = session.get(wf.WorkflowOperation, operation_id)
+        assert (operation.lifecycle, operation.phase) == ("cancelled_by_marco", "cancelled")
+        outcome = session.scalar(
+            select(wf.ServiceRequestOutcome).where(
+                wf.ServiceRequestOutcome.request_id == failed_request_id
+            )
+        )
+        assert (outcome.outcome_class, outcome.result_code) == (
+            "rule_error", "CHANGE_INTENT_MISSING",
         )
         assert _artifact_counts(session, operation_id) == (0, 0, 0)
 

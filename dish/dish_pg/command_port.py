@@ -3887,7 +3887,7 @@ class PostgresCommandPort(PostgresCommandReadMixin):
             and outcome.outcome_class == "rule_error"
             and outcome.result_code in {
                 "VALIDATION_FAILED", "RESEARCH_PROTOCOL_PASSWORD_REQUIRED",
-                "RESEARCH_PROTOCOL_UNAVAILABLE",
+                "RESEARCH_PROTOCOL_UNAVAILABLE", "CHANGE_INTENT_MISSING",
             }
             and outcome.immutable_success is False
             for prior, outcome in prior_execution_rows
