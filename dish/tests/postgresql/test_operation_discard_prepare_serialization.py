@@ -5,17 +5,65 @@ from datetime import timedelta
 
 from sqlalchemy import func, select
 
+from dish_pg import models
 from dish_pg import stage3_models as wf
 from dish_pg import stage5_models as tx
 from dish_pg.command_port import CommandCall, PostgresCommandPort
 from dish_pg.database import session_scope
 from dish_pg.transition import ProjectionService
 from tests.support.canonical import TASK
-from tests.support.postgresql.command import _add_verification_queue
+from tests.support.postgresql.command import (
+    _add_destination_section,
+    _add_verification_queue,
+    _call as _support_call,
+    _verification_ready,
+)
 from tests.support.postgresql.workflow import NOW, _next, _register_run, workflow_db
-from tests.postgresql.test_stage4_command_port import _signed_ready_baseline
 
 SECRET = b"operation-serialization-secret-32"
+
+
+def _signed_ready_baseline(session, ids, context, task_id):
+    port, author_run, verifier_run, started, prepared, _ = _verification_ready(
+        session, ids, context, task_id
+    )
+    _add_destination_section(session, ids, context)
+    operation_id = started.data["operation_id"]
+    reviewed = session.get(
+        models.ContentVersion, uuid.UUID(prepared.data["content_version_id"])
+    )
+    approved = port.execute(
+        _support_call(
+            "approve",
+            run_id=verifier_run,
+            request_id=_next(ids),
+            owner="verifier-owner",
+            principal="verification",
+            arguments={
+                "task_id": str(task_id),
+                "operation_id": operation_id,
+                "agent": "codex",
+                "model": "test-verifier",
+                "correction": "none",
+                "reviewed_identity": reviewed.content_identity,
+                "semantic_review_complete": True,
+                "provenance_complete": True,
+            },
+        )
+    )
+    assert approved.ok, (approved.code, approved.http_status, approved.data)
+    submitted = port.execute(
+        _support_call(
+            "submit",
+            run_id=author_run,
+            request_id=_next(ids),
+            arguments={"task_id": str(task_id), "operation_id": operation_id},
+        )
+    )
+    assert submitted.ok, (submitted.code, submitted.http_status, submitted.data)
+    return port, session.get(
+        models.ContentVersion, uuid.UUID(approved.data["signed_content_version_id"])
+    )
 
 
 def _port(session, ids) -> PostgresCommandPort:
