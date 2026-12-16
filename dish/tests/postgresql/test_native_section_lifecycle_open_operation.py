@@ -72,6 +72,8 @@ def test_catalog_successor_rebinds_open_operation_head(core_db, monkeypatch) -> 
                     "task_id": str(target.task_id),
                     "kind": "change",
                     "agent": "claude",
+                    "change_level": "small",
+                    "change_reason": "Test open-operation catalog continuity",
                 },
                 owner_id="Marco",
                 principal_class="agent",
