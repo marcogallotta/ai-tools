@@ -323,6 +323,41 @@ def test_failed_validation_prepare_can_be_discarded_without_erasing_audit(
         assert _artifact_counts(session, operation_id) == (0, 0, 0)
 
 
+def test_change_start_rejects_missing_intent_before_creating_operation(workflow_db) -> None:
+    factory, ids, context, task_id = workflow_db
+    with session_scope(factory) as session:
+        port, _signed = _signed_ready_baseline(session, ids, context, task_id)
+        author_run = _next(ids)
+        _register_run(session, generation_id=context["generation_id"], run_id=author_run)
+        for arguments in (
+            {"kind": "change", "agent": "claude"},
+            {"kind": "change", "agent": "claude", "change_level": "invalid", "change_reason": "test"},
+            {"kind": "change", "agent": "claude", "change_level": "small", "change_reason": "  "},
+        ):
+            request_id = _next(ids)
+            call = CommandCall(
+                command_name="start", arguments={"task_id": str(task_id), **arguments},
+                owner_id="owner-1", principal_class="agent", run_id=author_run,
+                request_id=request_id, now=NOW + timedelta(seconds=1),
+            )
+            rejected = port.execute(call)
+            assert (rejected.ok, rejected.code) == (False, "CHANGE_INTENT_MISSING")
+            replay = port.execute(call)
+            assert (replay.ok, replay.code) == (False, "CHANGE_INTENT_MISSING")
+            assert session.scalar(select(func.count()).select_from(wf.WorkflowOperation).where(
+                wf.WorkflowOperation.task_id == task_id,
+                wf.WorkflowOperation.lifecycle == "open",
+            )) == 0
+        accepted = port.execute(CommandCall(
+            command_name="start",
+            arguments={"task_id": str(task_id), "kind": "change", "agent": "claude",
+                       "change_level": "small", "change_reason": "Correct trial size"},
+            owner_id="owner-1", principal_class="agent", run_id=author_run,
+            request_id=_next(ids), now=NOW + timedelta(seconds=2),
+        ))
+        assert accepted.ok, (accepted.code, accepted.data)
+
+
 def test_missing_change_intent_prepare_can_be_discarded_without_erasing_audit(
     workflow_db,
 ) -> None:
@@ -338,13 +373,25 @@ def test_missing_change_intent_prepare_can_be_discarded_without_erasing_audit(
         started = port.execute(
             CommandCall(
                 command_name="start",
-                arguments={"task_id": str(task_id), "kind": "change", "agent": "claude"},
+                arguments={
+                    "task_id": str(task_id), "kind": "change", "agent": "claude",
+                    "change_level": "small", "change_reason": "Test a legacy operation",
+                },
                 owner_id="owner-1", principal_class="agent", run_id=author_run,
                 request_id=_next(ids), now=NOW + timedelta(seconds=1),
             )
         )
         assert started.ok, (started.code, started.data)
         operation_id = uuid.UUID(started.data["operation_id"])
+        # Recreate a pre-fix start record; new starts cannot omit this intent.
+        operation = session.get(wf.WorkflowOperation, operation_id)
+        execution = session.get(wf.CommandExecution, operation.creation_execution_id)
+        intent = dict(execution.canonical_intent)
+        arguments = dict(intent["arguments"])
+        arguments.pop("change_level")
+        arguments.pop("change_reason")
+        intent["arguments"] = arguments
+        execution.canonical_intent = intent
 
     failed_request_id = _next(ids)
     with session_scope(factory) as session:

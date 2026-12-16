@@ -1819,6 +1819,16 @@ class PostgresCommandPort(PostgresCommandReadMixin):
                 "AGENT_REQUIRED", "start requires an exact agent", http_status=400
             )
 
+        if kind == "change":
+            level = str(call.arguments.get("change_level") or "").strip()
+            reason = str(call.arguments.get("change_reason") or "").strip()
+            if level not in {"small", "large"} or not reason:
+                raise CommandRuleError(
+                    "CHANGE_INTENT_MISSING",
+                    "change start requires change_level (small or large) and a nonblank change_reason; no change operation was started",
+                    http_status=400,
+                )
+
         challenge_id = call.arguments.get("intent_challenge_id")
         prepared_operation_id = call.arguments.get("prepared_operation_id")
         if prepared_operation_id is not None:
@@ -2247,7 +2257,7 @@ class PostgresCommandPort(PostgresCommandReadMixin):
         ):
             raise CommandRuleError(
                 "CHANGE_INTENT_MISSING",
-                "change operation is missing its durable material-change intent",
+                "change operation is missing durable change_level or change_reason; an administrator must discard this unapplied operation before a new change start with both fields",
             )
         return change_level, change_reason
 
