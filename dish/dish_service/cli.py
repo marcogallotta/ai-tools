@@ -57,6 +57,7 @@ class JsonArgumentParser(argparse.ArgumentParser):
 
 TOPIC_COMMANDS = ("planning", "research", "verification")
 SEARCH_COMMAND = "search"
+CONTENT_SEARCH_COMMAND = "content-search"
 QUERY_COMMAND = "query"
 COOKED_UPDATES_COMMAND = "cooked-updates"
 COOKED_COMMAND = "cooked"
@@ -229,6 +230,17 @@ def build_parser() -> JsonArgumentParser:
     search.add_argument("--cursor", default=None, help="opaque next_cursor from a prior search page")
     search.add_argument("--page-size", type=int, default=SEARCH_PAGE_SIZE_DEFAULT)
     search.add_argument("--scope", choices=("active", "all"), default="active")
+
+    content_search = subparsers.add_parser(
+        CONTENT_SEARCH_COMMAND,
+        help="find nonarchived Dishes by one literal term in current title or body",
+    )
+    content_search.add_argument("query")
+    content_search.add_argument("--agent", required=True,
+                                choices=_canonical_enum_choices(SECTIONS_COMMAND, "agent"))
+    content_search.add_argument("--cursor", default=None)
+    content_search.add_argument("--page-size", type=int, default=20)
+    content_search.add_argument("--past-cook-only", action="store_true")
 
     cooked_updates = subparsers.add_parser(
         COOKED_UPDATES_COMMAND,

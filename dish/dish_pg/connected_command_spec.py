@@ -90,6 +90,7 @@ _READ_DESCRIPTIONS = {
     "sections": "List current Dish sections from PostgreSQL authority.",
     "section-tasks": "List current Dishes in one section using exact returned identifiers.",
     "search": "Search current Dish titles; scope=all includes cooked and archived records for duplicate checks.",
+    "content-search": "Find nonarchived Dishes by one literal term in current title or body. Hits are leads, and pages are live rather than a complete snapshot.",
     "query": "Query the complete currently cooked Dish inventory for history and duplicate checks.",
     "cooked-updates": (
         "List paginated cooked-history updates for candidate discovery; cook logs determine actual "
@@ -151,8 +152,8 @@ CONNECTED_COMMAND_SPECS = tuple(_spec(name) for name in CONNECTED_COMMANDS)
 CONNECTED_COMMAND_DEFINITIONS = {spec.name: spec for spec in CONNECTED_COMMAND_SPECS}
 TOOL_COMMANDS = {spec.tool_name: spec.name for spec in CONNECTED_COMMAND_SPECS}
 
-if len(CONNECTED_COMMANDS) != 22:
-    raise ValueError("connected-agent inventory must remain exactly 22 commands")
+if len(CONNECTED_COMMANDS) != 23:
+    raise ValueError("connected-agent inventory must remain exactly 23 commands")
 if len(TOOL_COMMANDS) != len(CONNECTED_COMMANDS):
     raise ValueError("connected-agent MCP tool names are not unique")
 

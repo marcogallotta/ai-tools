@@ -127,7 +127,7 @@ class PostgresCommandReadMixin:
                 try:
                     payload = self.reads.cursor_codec.decode(str(cursor))
                     if (
-                        payload.get("kind") != "cook_logs"
+                        payload.get("kind") != "cook_logs_lineage_v1"
                         or payload.get("generation_id") != str(generation_id)
                         or payload.get("task_id") != str(task.task_id)
                     ):
@@ -136,6 +136,17 @@ class PostgresCommandReadMixin:
                     after_id = uuid.UUID(str(payload["log_id"]))
                 except (KeyError, TypeError, ValueError, ReadModelError) as exc:
                     raise CommandRuleError("INVALID_CURSOR", "cook-log cursor is invalid", http_status=400) from exc
+            lineage = select(
+                models.AuthorityGeneration.generation_id.label("generation_id"),
+                models.AuthorityGeneration.predecessor_generation_id.label("predecessor_id"),
+            ).where(models.AuthorityGeneration.generation_id == generation_id).cte(
+                "cook_log_lineage", recursive=True
+            )
+            predecessor = models.AuthorityGeneration.__table__.alias("cook_log_predecessor")
+            lineage = lineage.union_all(
+                select(predecessor.c.generation_id, predecessor.c.predecessor_generation_id)
+                .where(predecessor.c.generation_id == lineage.c.predecessor_id)
+            )
             statement = (
                 select(wf.CookLogEntry, wf.CommandExecution, wf.ServiceRequest)
                 .join(
@@ -148,7 +159,7 @@ class PostgresCommandReadMixin:
                     wf.ServiceRequest.request_id == wf.CommandExecution.request_id,
                 )
                 .where(
-                    wf.CookLogEntry.generation_id == generation_id,
+                    wf.CookLogEntry.generation_id.in_(select(lineage.c.generation_id)),
                     wf.CookLogEntry.task_id == task.task_id,
                 )
             )
@@ -172,7 +183,7 @@ class PostgresCommandReadMixin:
             if len(rows) > page_size:
                 last = visible[-1][0]
                 next_cursor = self.reads.cursor_codec.encode({
-                    "kind": "cook_logs",
+                    "kind": "cook_logs_lineage_v1",
                     "generation_id": str(generation_id),
                     "task_id": str(task.task_id),
                     "recorded_at": last.recorded_at.isoformat(),
@@ -183,6 +194,7 @@ class PostgresCommandReadMixin:
                 "logs": [
                     {
                         "log_id": str(entry.log_id),
+                        "generation_id": str(entry.generation_id),
                         "text": entry.text,
                         "recorded_at": entry.recorded_at.isoformat(),
                         "content_version_id": str(entry.content_version_id),

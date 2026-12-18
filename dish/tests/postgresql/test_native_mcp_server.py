@@ -128,7 +128,7 @@ def _adapter(
 
 def test_connected_registry_is_exact_22_command_product_contract() -> None:
     assert CONNECTED_COMMANDS == ACTION_COMMANDS
-    assert len(CONNECTED_COMMANDS) == 22
+    assert len(CONNECTED_COMMANDS) == 23
     assert TOOL_COMMANDS["dish_query"] == "query"
     assert tuple(spec.name for spec in CONNECTED_COMMAND_SPECS) == CONNECTED_COMMANDS
     assert tuple(TOOL_COMMANDS.values()) == CONNECTED_COMMANDS
