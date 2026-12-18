@@ -41,6 +41,8 @@ from .command_contract import (
     COOKED_UPDATES_COMMAND,
     QUERY_COMMAND,
     SEARCH_COMMAND,
+    CONTENT_SEARCH_COMMAND,
+    normalize_postgres_content_search_arguments,
     SEARCH_PAGE_SIZE_DEFAULT,
     normalize_postgres_search_arguments,
     validate_postgres_action_request,
@@ -992,7 +994,30 @@ class PostgresRuntimeService:
         try:
             with session_scope(self._session_maker) as session:
                 execution_command = COOKED_UPDATES_COMMAND if command == QUERY_COMMAND else command
-                if command == SEARCH_COMMAND:
+                if command == CONTENT_SEARCH_COMMAND:
+                    if parsed_request_id is not None:
+                        result = CommandResult(False, CONTENT_SEARCH_COMMAND, "INVALID_ARGUMENT", 400,
+                                               {"message": "read-only content search does not accept request_id"})
+                    else:
+                        try:
+                            content_arguments = normalize_postgres_content_search_arguments(arguments)
+                            page = PostgresReadModel(session, cursor_secret=self._cursor_secret).content_search(
+                                query=content_arguments["query"],
+                                page_size=content_arguments["page_size"],
+                                cursor=content_arguments.get("cursor"),
+                                past_cook_only=content_arguments["past_cook_only"],
+                            )
+                            result = CommandResult(True, CONTENT_SEARCH_COMMAND, "OK", 200, page)
+                        except InvalidCursor as exc:
+                            result = CommandResult(False, CONTENT_SEARCH_COMMAND, "INVALID_ARGUMENT", 400,
+                                                   {"message": str(exc), "field": "cursor"})
+                        except ReadModelError as exc:
+                            result = CommandResult(False, CONTENT_SEARCH_COMMAND, "BACKEND_REJECTED", 409,
+                                                   {"message": str(exc)}, retryable=True)
+                        except DishRuleError as exc:
+                            result = CommandResult(False, CONTENT_SEARCH_COMMAND, exc.code, 400,
+                                                   {"message": str(exc), **dict(exc.details)})
+                elif command == SEARCH_COMMAND:
                     if parsed_request_id is not None:
                         result = CommandResult(
                             False,

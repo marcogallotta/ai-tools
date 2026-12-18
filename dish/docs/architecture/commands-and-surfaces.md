@@ -96,7 +96,7 @@ for its retained product paths:
   identity.
 
 The retained PostgreSQL connected inventory is `create`, `sections`, `section-tasks`, `search`,
-`query`, `cooked-updates`, `cook-logs`, `record-cook-log`, `read`, `proposals`, `apply-proposal`,
+`content-search`, `query`, `cooked-updates`, `cook-logs`, `record-cook-log`, `read`, `proposals`, `apply-proposal`,
 `safe-reclaim`, `inspect`, `start`, `prepare`, `approve`, `reject`, `submit`, `renew-lease`,
 `cooked`, `archive`, and `unarchive`. `query` is an exact alias of `cooked-updates`. `cooked-updates` is the supported incremental cooked-history discovery surface: it returns
 only Dishes that are currently cooked when a page is evaluated and whose current cooked transition
@@ -109,7 +109,17 @@ not frozen across pages; the event window is. `search` defaults to active-title 
 `scope=all` also finds cooked and archived titles for identity checks. It must not be used to
 reconstruct cooked history. Once `cooked-updates` identifies a canonical `dish_id`,
 `cook-logs` supplies that Dish's immutable evidence without Search. `record-cook-log` appends that
-immutable evidence as a replay-bound mutation. `cooked` completes any active Dish, including one
+immutable evidence as a replay-bound mutation.
+
+`content-search` finds one literal term in the current canonical title or body of nonarchived
+Dishes. It returns bounded live pages ordered by Dish ID, matched-field excerpts and positive
+past-cook provenance when present. It does not search old versions or logs, and a match does not
+prove an ingredient was used. The optional past-cook filter accepts native cooked transitions or
+original imported Cooking History membership, including evidence retained in ancestor authority
+generations. An empty page does not establish that Marco never cooked a Dish. Exact-ID `cook-logs`
+also reads retained ancestor-generation logs; its new cursor kind rejects old active-only cursors.
+
+`cooked` completes any active Dish, including one
 with an open workflow. It freezes canonical content and placement and makes unfinished workflow
 actions unavailable, but does not terminate their records or project an Asana effect. Cook logs
 remain appendable.

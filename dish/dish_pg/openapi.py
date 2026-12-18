@@ -12,6 +12,7 @@ from .command_contract import (
     POSTGRES_DISH_ID_SCHEMA,
     COOKED_UPDATES_COMMAND,
     SEARCH_COMMAND,
+    CONTENT_SEARCH_COMMAND,
     postgres_action_argument_schema,
 )
 
@@ -31,6 +32,12 @@ def postgres_action_openapi(*, server_url: str = "https://dish-postgresql.exampl
                 "Read-only title discovery; scope=all includes cooked and archived Dishes for "
                 "duplicate checks. If Marco supplies a canonical Dish UUID, call read(dish_id=...) "
                 "directly instead of searching or browsing sections. request_id is not accepted."
+            )
+        elif command == CONTENT_SEARCH_COMMAND:
+            description = (
+                "Read-only discovery of current nonarchived Dish titles and bodies. A hit is a lead, "
+                "not proof an ingredient was used or cooked. Pages are live and may change; read exact "
+                "Dish and cook logs before an actual-use claim. request_id is not accepted."
             )
         elif command == COOKED_UPDATES_COMMAND:
             description = (

@@ -42,6 +42,7 @@ Profile = Literal["Q", "E", "L", "R", "P", "X"]
 Principal = Literal["reader", "agent", "verification", "admin", "historical"]
 
 SEARCH_COMMAND = "search"
+CONTENT_SEARCH_COMMAND = "content-search"
 QUERY_COMMAND = "query"
 COOKED_COMMAND = "cooked"
 ARCHIVE_COMMAND = "archive"
@@ -54,6 +55,7 @@ COOK_LOG_TEXT_MAX_LENGTH = 8000
 SEARCH_QUERY_MAX_LENGTH = 160
 SEARCH_PAGE_SIZE_DEFAULT = 50
 SEARCH_PAGE_SIZE_MAX = 100
+CONTENT_SEARCH_PAGE_SIZE_DEFAULT = 20
 COOKED_UPDATES_PAGE_SIZE_DEFAULT = 50
 COOKED_UPDATES_PAGE_SIZE_MAX = 100
 _SEARCH_AGENT_VALUES = ("claude", "gpt", "codex")
@@ -112,6 +114,11 @@ COMMAND_DEFINITIONS = {
             False,
             action_exposed=True,
             description="Search current Dish titles; scope=all includes cooked and archived records.",
+        ),
+        CommandDefinition(
+            CONTENT_SEARCH_COMMAND, "Q", "reader", False, False, False,
+            action_exposed=True,
+            description="Find nonarchived Dishes by current title or body text; matches are discovery leads.",
         ),
         CommandDefinition(
             QUERY_COMMAND, "Q", "reader", False, False, False, action_exposed=True,
@@ -274,6 +281,7 @@ CONNECTED_COMMAND_DISPOSITIONS: dict[str, str] = {
 }
 POSTGRESQL_ACTION_ADDED_COMMANDS: tuple[str, ...] = (
     SEARCH_COMMAND,
+    CONTENT_SEARCH_COMMAND,
     QUERY_COMMAND,
     COOKED_COMMAND,
     COOKED_UPDATES_COMMAND,
@@ -557,6 +565,13 @@ def postgres_action_argument_schema(command: str) -> dict[str, Any]:
 
     if command == SEARCH_COMMAND:
         return _search_argument_schema()
+    if command == CONTENT_SEARCH_COMMAND:
+        schema = _search_argument_schema()
+        schema["properties"].pop("scope")
+        schema["properties"]["query"]["description"] = "One literal case-insensitive term in current Dish title or body."
+        schema["properties"]["page_size"]["default"] = CONTENT_SEARCH_PAGE_SIZE_DEFAULT
+        schema["properties"]["past_cook_only"] = {"type": "boolean", "default": False}
+        return schema
     if command in {QUERY_COMMAND, COOKED_UPDATES_COMMAND}:
         return _cooked_updates_argument_schema()
     if command in _DISH_LIFECYCLE_COMMANDS:
@@ -750,6 +765,26 @@ def normalize_postgres_search_arguments(arguments: Mapping[str, Any]) -> dict[st
     }
 
 
+def normalize_postgres_content_search_arguments(arguments: Mapping[str, Any]) -> dict[str, Any]:
+    if not isinstance(arguments, Mapping):
+        raise DishRuleError("INVALID_ARGUMENT", "arguments must be an object", rule="argument_object_required")
+    unknown = sorted(set(arguments) - {"query", "agent", "cursor", "page_size", "past_cook_only"})
+    if unknown:
+        raise DishRuleError("INVALID_ARGUMENT", "content-search arguments contain unsupported fields",
+                            rule="argument_field_forbidden", details={"fields": unknown})
+    if type(arguments.get("past_cook_only", False)) is not bool:
+        raise DishRuleError("INVALID_ARGUMENT", "past_cook_only must be boolean",
+                            rule="argument_type_invalid", details={"field": "past_cook_only"})
+    normalized = normalize_postgres_search_arguments(
+        {key: value for key, value in arguments.items() if key != "past_cook_only"}
+    )
+    normalized.pop("scope")
+    if "page_size" not in arguments:
+        normalized["page_size"] = CONTENT_SEARCH_PAGE_SIZE_DEFAULT
+    normalized["past_cook_only"] = arguments.get("past_cook_only", False)
+    return normalized
+
+
 def _validate_search_action_request(
     request: Mapping[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -926,6 +961,12 @@ def validate_postgres_action_request(
         )
     if command == SEARCH_COMMAND:
         return _validate_search_action_request(request)
+    if command == CONTENT_SEARCH_COMMAND:
+        client, _ = _validate_search_action_request(
+            {**request, "arguments": {"query": "validation", "agent": "gpt"}}
+            if isinstance(request, Mapping) else request
+        )
+        return client, normalize_postgres_content_search_arguments(request.get("arguments"))
     if command in {QUERY_COMMAND, COOKED_UPDATES_COMMAND}:
         return _validate_cooked_updates_action_request(request)
     if command in _DISH_LIFECYCLE_COMMANDS:

@@ -339,7 +339,18 @@ def test_record_cook_log_is_version_bound_replay_safe_and_paginated(workflow_db)
         assert first_log["run_id"] == str(run_id)
         assert first_log["owner_id"] == "owner-1"
         assert first_log["principal_class"] == "agent"
+        assert first_log["generation_id"] == str(context["generation_id"])
         assert page1.data["next_cursor"]
+        old_cursor = port.reads.cursor_codec.encode({
+            "kind": "cook_logs", "generation_id": str(context["generation_id"]),
+            "task_id": str(task_id), "recorded_at": first_log["recorded_at"],
+            "log_id": first_log["log_id"],
+        })
+        rejected = port.execute(_call(
+            "cook-logs", run_id=run_id, principal="reader",
+            arguments={"dish_id": str(task_id), "agent": "codex", "cursor": old_cursor},
+        ))
+        assert not rejected.ok and rejected.code == "INVALID_CURSOR"
         page2 = port.execute(_call(
             "cook-logs", run_id=run_id, principal="reader",
             arguments={"dish_id": str(task_id), "agent": "codex", "page_size": 1, "cursor": page1.data["next_cursor"]},

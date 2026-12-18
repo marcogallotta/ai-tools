@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Mapping
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from dish_tool.workflow_policy import WorkflowSnapshot, legal_actions
@@ -581,6 +581,163 @@ class PostgresReadModel:
             next_cursor=next_cursor,
             read_authority=read_authority,
         )
+
+    def content_search(
+        self, *, query: str, page_size: int, cursor: str | None,
+        past_cook_only: bool = False,
+    ) -> Mapping[str, Any]:
+        """Live, bounded discovery from the active canonical content version."""
+        generation = self.active_generation()
+        native = self._native_read_authority(generation.generation_id)
+        if native is None:
+            registry = self._active_registry(generation.generation_id)
+            authority: dict[str, Any] = {
+                "registry_version_id": str(registry.registry_version_id),
+                "registry_revision": registry.registry_revision,
+            }
+        else:
+            authority = dict(native.identity)
+        identity = {
+            "kind": "content-search-v1", "generation_id": str(generation.generation_id),
+            **authority, "query": query.lower(), "past_cook_only": past_cook_only,
+            "page_size": page_size,
+        }
+        after_id = None
+        if cursor is not None:
+            payload = self.cursor_codec.decode(cursor)
+            if any(payload.get(key) != value for key, value in identity.items()):
+                raise InvalidCursor("cursor is stale or belongs to another content search")
+            try:
+                after_id = uuid.UUID(str(payload["after_id"]))
+            except (KeyError, ValueError, TypeError) as exc:
+                raise InvalidCursor("cursor page boundary is invalid") from exc
+
+        lineage = select(
+            models.AuthorityGeneration.generation_id.label("generation_id"),
+            models.AuthorityGeneration.predecessor_generation_id.label("predecessor_id"),
+            literal(0).label("depth"),
+        ).where(models.AuthorityGeneration.generation_id == generation.generation_id).cte(
+            "content_search_lineage", recursive=True
+        )
+        predecessor = models.AuthorityGeneration.__table__.alias("content_search_predecessor")
+        lineage = lineage.union_all(
+            select(predecessor.c.generation_id, predecessor.c.predecessor_generation_id,
+                   (lineage.c.depth + 1).label("depth"))
+            .where(predecessor.c.generation_id == lineage.c.predecessor_id)
+        )
+        native_source = (
+            select(models.DishMutationReceipt.generation_id)
+            .join(lineage, lineage.c.generation_id == models.DishMutationReceipt.generation_id)
+            .join(wf.CommandExecution, and_(
+                wf.CommandExecution.execution_id == models.DishMutationReceipt.command_execution_id,
+                wf.CommandExecution.generation_id == models.DishMutationReceipt.generation_id,
+                wf.CommandExecution.task_id == models.DishMutationReceipt.task_id,
+            ))
+            .where(models.DishMutationReceipt.task_id == models.DishTask.task_id,
+                   models.DishMutationReceipt.completion_changed.is_(True),
+                   wf.CommandExecution.command_name == "cooked")
+            .order_by(lineage.c.depth).limit(1).correlate(models.DishTask).scalar_subquery()
+        )
+        legacy_source = (
+            select(models.TaskProjectMembershipEvent.generation_id)
+            .join(lineage, lineage.c.generation_id == models.TaskProjectMembershipEvent.generation_id)
+            .join(models.ProjectExternalAlias,
+                  models.ProjectExternalAlias.project_id == models.TaskProjectMembershipEvent.project_id)
+            .where(models.TaskProjectMembershipEvent.task_id == models.DishTask.task_id,
+                   models.TaskProjectMembershipEvent.event_kind == "joined",
+                   models.TaskProjectMembershipEvent.provenance_route == "import",
+                   models.ProjectExternalAlias.external_system == "asana",
+                   models.ProjectExternalAlias.external_id == "1215259129474849",
+                   models.DishTask.creation_route == "import",
+                   models.TaskProjectMembershipEvent.import_run_id == models.DishTask.import_run_id)
+            .order_by(lineage.c.depth).limit(1).correlate(models.DishTask).scalar_subquery()
+        )
+        title_key = func.lower(models.ContentVersion.title)
+        body_key = func.lower(models.ContentVersion.body)
+        escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = func.lower(literal("%" + escaped + "%"))
+        title_match = title_key.like(pattern, escape="\\")
+        body_match = body_key.like(pattern, escape="\\")
+        term = func.lower(literal(query))
+        sqlite = self.session.get_bind().dialect.name == "sqlite"
+        position = func.instr if sqlite else func.strpos
+        max_position = func.max if sqlite else func.greatest
+        title_position = position(title_key, term)
+        body_position = position(body_key, term)
+        statement = (
+            select(models.DishTask.task_id, models.ContentVersion.title,
+                   models.DishState.completed, models.DishState.completion_reason,
+                   title_match.label("title_match"), body_match.label("body_match"),
+                   title_position.label("title_pos"),
+                   body_position.label("body_pos"),
+                   func.substr(models.ContentVersion.title,
+                               max_position(1, title_position - 60),
+                               200).label("title_excerpt"),
+                   func.substr(models.ContentVersion.body,
+                               max_position(1, body_position - 60),
+                               200).label("body_excerpt"),
+                   native_source.label("native_source"), legacy_source.label("legacy_source"))
+            .select_from(models.DishTask)
+            .join(models.DishState, and_(
+                models.DishState.generation_id == generation.generation_id,
+                models.DishState.task_id == models.DishTask.task_id))
+            .join(models.ContentVersion, and_(
+                models.ContentVersion.generation_id == generation.generation_id,
+                models.ContentVersion.task_id == models.DishTask.task_id,
+                models.ContentVersion.content_version_id == models.DishState.current_content_version_id))
+            .where(models.DishTask.existence_state.in_(("ordinary", "isolated")),
+                   models.DishState.archived_at.is_(None), or_(title_match, body_match))
+            .order_by(models.DishTask.task_id).limit(page_size + 1)
+        )
+        if after_id is not None:
+            statement = statement.where(models.DishTask.task_id > after_id)
+        if past_cook_only:
+            statement = statement.where(or_(native_source.is_not(None), legacy_source.is_not(None)))
+        rows = self.session.execute(statement).all()
+        visible = rows[:page_size]
+        results = []
+        for row in visible:
+            evidence = []
+            if row.native_source is not None:
+                evidence.append({"kind": "native_cooked_transition", "source_generation_id": str(row.native_source)})
+            if row.legacy_source is not None:
+                evidence.append({"kind": "legacy_cooking_history_membership", "source_generation_id": str(row.legacy_source)})
+            excerpts = {}
+            matched = []
+            if row.title_match:
+                matched.append("title")
+                excerpts["title"] = row.title_excerpt
+            if row.body_match:
+                matched.append("body")
+                excerpts["body"] = row.body_excerpt
+            results.append({
+                "dish_id": str(row.task_id), "title": row.title,
+                "status": "active" if not row.completed else "cooked" if row.completion_reason == "cooked" else "completed",
+                "matched_fields": matched, "excerpts": excerpts, "past_cook_evidence": evidence,
+            })
+        next_cursor = None
+        if len(rows) > page_size:
+            next_cursor = self.cursor_codec.encode(identity | {"after_id": str(visible[-1].task_id)})
+        empty = not visible
+        if empty and cursor is None:
+            message = "No Dish satisfied the current title/body query together with the effective filters at this read. This does not prove Marco never cooked or used the ingredient."
+        elif empty:
+            message = "No further matching Dish appeared after the cursor at this read. This does not prove Marco never cooked or used the ingredient."
+        else:
+            message = "Search hits are leads, not proof of use or cooking. Pages can change between calls; an exhausted page is not a frozen snapshot. A physical restore cannot recover evidence absent from the restored database."
+        return {
+            "query": query, "past_cook_only": past_cook_only, "page_size": page_size,
+            "results": results, "next_cursor": next_cursor, "exhausted": next_cursor is None,
+            "consistency": "live_pages", "searched_fields": ["title", "body"],
+            "archived_excluded": True, "logs_searched": False,
+            "historical_versions_searched": False, "message": message,
+            "coverage_note": (
+                "Each page is a live read, so edits can move matches across the cursor. "
+                "Archived Dishes, older content versions, and cook-log text are not searched. "
+                "A physical restore cannot recover evidence absent from the restored database."
+            ),
+            "generation_id": str(generation.generation_id), **authority,
+        }
 
     def native_search(
         self, *, query: str, page_size: int, cursor: str | None, scope: str = "active"
