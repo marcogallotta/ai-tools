@@ -8,7 +8,7 @@ import json
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
@@ -27,6 +27,33 @@ class ReadModelError(ValueError):
 
 class InvalidCursor(ReadModelError):
     """A pagination cursor is malformed, stale, or bound to another query."""
+
+
+def stable_search_page(rows: Iterable[Any], offset: int, page_size: int) -> tuple[str, list[Any], bool]:
+    """Bind a page to the exact ordered matching current-title/status view.
+
+    The caller obtains rows in one SQL statement, so the fingerprint and page
+    describe the same database statement snapshot even under READ COMMITTED.
+    """
+    digest = hashlib.sha256()
+    visible = []
+    count = 0
+    for row in rows:
+        digest.update(json.dumps(tuple(row), default=str, ensure_ascii=False).encode())
+        digest.update(b"\n")
+        if offset <= count < offset + page_size:
+            visible.append(row)
+        count += 1
+    return digest.hexdigest(), visible, count > offset + page_size
+
+
+def search_coverage(scope: str, next_cursor: str | None) -> dict[str, Any]:
+    return {
+        "corpus": "all_current_dishes" if scope == "all" else "active_search_eligible_dishes",
+        "searched_fields": ["current_canonical_title"],
+        "alternate_names_searched": False,
+        "exhausted": next_cursor is None,
+    }
 
 
 @dataclass(frozen=True)
@@ -612,8 +639,7 @@ class PostgresReadModel:
                 raise InvalidCursor("cursor page boundary is invalid") from exc
             if offset < 0:
                 raise InvalidCursor("cursor page boundary is invalid")
-        rows = list(
-            self.session.execute(
+        statement = (
                 select(
                     models.DishTask.task_id, models.ContentVersion.title,
                     models.DishState.section_id, models.SectionCatalogEntry.display_name,
@@ -646,10 +672,20 @@ class PostgresReadModel:
                     func.lower(models.ContentVersion.title).contains(query.lower(), autoescape=True),
                 )
                 .order_by(func.lower(models.ContentVersion.title), models.DishTask.task_id)
-                .offset(offset).limit(page_size + 1)
-            )
         )
-        visible = rows[:page_size]
+        if scope != "all":
+            statement = statement.offset(offset).limit(page_size + 1)
+        if scope == "all":
+            fingerprint, visible, has_more = stable_search_page(
+                self.session.execute(statement), offset, page_size
+            )
+            if cursor is not None and payload.get("result_fingerprint") != fingerprint:
+                raise InvalidCursor("search results changed; retry from the first page")
+            identity["result_fingerprint"] = fingerprint
+        else:
+            rows = list(self.session.execute(statement))
+            visible = rows[:page_size]
+            has_more = len(rows) > page_size
         results = []
         for task_id, title, section_id, section_label, workflow_role, project_label, completed, completion_reason, archived_at in visible:
             task_gid = self.session.scalar(select(models.TaskExternalAlias.external_id).where(
@@ -665,9 +701,10 @@ class PostgresReadModel:
                 "project_label": project_label, "status": status,
                 **({"task_gid": task_gid} if task_gid else {}),
             })
-        next_cursor = self.cursor_codec.encode(identity | {"offset": offset + page_size}) if len(rows) > page_size else None
+        next_cursor = self.cursor_codec.encode(identity | {"offset": offset + page_size}) if has_more else None
         return {"query": query, "scope": scope, "results": results, "next_cursor": next_cursor,
-                "page_size": page_size, "generation_id": str(generation.generation_id), **native.identity}
+                "page_size": page_size, "generation_id": str(generation.generation_id),
+                "coverage": search_coverage(scope, next_cursor), **native.identity}
 
     def _workflow_snapshot(
         self,

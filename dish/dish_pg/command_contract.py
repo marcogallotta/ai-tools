@@ -111,7 +111,7 @@ COMMAND_DEFINITIONS = {
             False,
             False,
             action_exposed=True,
-            description="Search current Dish titles; scope=all includes cooked and archived records.",
+            description="Search current canonical Dish titles only; scope=all includes active, cooked, completed, and archived records. Alternate names are not searched.",
         ),
         CommandDefinition(
             QUERY_COMMAND, "Q", "reader", False, False, False, action_exposed=True,
@@ -342,7 +342,7 @@ def _search_argument_schema() -> dict[str, Any]:
                 "maxLength": SEARCH_QUERY_MAX_LENGTH,
                 "description": (
                     "Case-insensitive literal substring matched against current canonical Dish "
-                    "titles in the selected scope."
+                    "titles in the selected scope. Alternate names are not searched."
                 ),
             },
             "scope": {
