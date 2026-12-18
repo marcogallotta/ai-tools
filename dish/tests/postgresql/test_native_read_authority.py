@@ -403,16 +403,18 @@ def test_content_search_action_validation_binds_literal_filter_and_no_request_id
     assert arguments == {
         "query": "cabbage", "agent": "codex", "page_size": 20, "past_cook_only": True,
     }
-    with pytest.raises(DishRuleError):
+    with pytest.raises(DishRuleError) as request_error:
         validate_postgres_action_request("content-search", {
             "client": {"run_id": run_id, "request_id": "22222222-2222-4222-8222-222222222222"},
             "arguments": {"query": "cabbage", "agent": "codex"},
         })
-    with pytest.raises(DishRuleError):
+    assert request_error.value.rule == "request_field_unexpected"
+    with pytest.raises(DishRuleError) as scope_error:
         validate_postgres_action_request("content-search", {
             "client": {"run_id": run_id},
             "arguments": {"query": "cabbage", "agent": "codex", "scope": "all"},
         })
+    assert scope_error.value.rule == "argument_field_forbidden"
 
 
 def test_content_search_action_backed_mcp_round_trip(core_db, tmp_path: Path, request) -> None:
