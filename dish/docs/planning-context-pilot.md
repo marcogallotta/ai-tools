@@ -48,8 +48,10 @@ did not finish a validated bundle.
 All cooked-update and selected cook-log pages are exhausted. Block title matches and their
 Dish IDs are exposed in `history.block_title_matches` for audit, but matching a name does not
 itself establish that it was cooked. A changed generation during an active
-read, missing file, ambiguous identity, or response exceeding **200,000 characters** fails closed:
-no receipt is recorded. A pinned source revision is kept as provenance, not a post-read expiry gate.
+read, missing file, ambiguous identity, or response exceeding **500,000 characters** fails closed:
+no receipt is recorded. Above **200,000 characters**, the complete bundle and receipt are returned
+with `size_warning`; the agent tells Marco that the bundle is oversized and continues Planning.
+A pinned source revision is kept as provenance, not a post-read expiry gate.
 The `last_cooked` inventory field reflects Dish's current-cooked timestamp; imported timestamps
 are not proof of an actual recent cook without an immutable cook log.
 
@@ -101,10 +103,9 @@ The visible receipt makes this omission observable, not impossible.
   future semantic invalidation rule, **never** an arbitrary time limit or repository-HEAD check.
 - **Broad-context size and client acceptance:** A read-only production-data test measured broad
   mode at about 202k characters with 15 recent full cook logs. Removing those automatic full logs
-  should reduce the initial bundle to about 144k characters; the hard cap is raised to 200k to
-  leave modest growth room. These are estimates until retested on current production data.
-  Keep the full cooked inventory and recent-update leads; never silently truncate. ChatGPT's
-  acceptance of a 120–200k MCP response still needs a live, cross-client activation test.
+  was estimated to reduce the initial bundle to about 144k characters. Later growth exceeded the
+  original 200k cap. Keep the full cooked inventory and recent-update leads; never silently
+  truncate. The 200k warning and 500k hard limit need live, cross-client acceptance testing.
 - **Cross-client acceptance:** In a real ChatGPT Project, Claude Code and Codex session, check the
   same block and named Dish; confirm the same routed documents, cook-log coverage and visible
   receipt. Do not require a slash command.

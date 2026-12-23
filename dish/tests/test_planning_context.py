@@ -336,9 +336,28 @@ def test_same_mcp_context_route_supports_each_agent(agent):
     assert any(tool == "dish_cook_logs" for tool, _ in adapter.calls)
 
 
-def test_bundle_size_cap_is_200k_characters(monkeypatch):
+@pytest.mark.parametrize("document_chars", [200_000, 480_000])
+def test_oversized_bundle_warns_and_keeps_full_context(document_chars):
     import dish_service.planning_context as mod
-    assert mod.MAX_CONTEXT_CHARS == 200_000
+    assert mod.WARNING_CONTEXT_CHARS == 200_000
+    assert mod.MAX_CONTEXT_CHARS == 500_000
+
+    def oversized(checkout, paths):
+        payload = read_docs(checkout, paths)
+        payload["files"][0]["text"] = "X" * document_chars
+        return payload
+
+    result = assemble_planning_context(
+        Adapter(), CALLER, Path("/fake/honest"), oversized,
+        run_id=RUN, agent="gpt", scope="broad",
+    )
+    assert len(result["files"][0]["text"]) == document_chars
+    assert "Tell Marco" in result["size_warning"]
+    assert "Context size warning: full bundle loaded" in result["receipt"]
+
+
+def test_bundle_above_500k_hard_limit_has_no_receipt():
+    import dish_service.planning_context as mod
 
     def oversized(checkout, paths):
         payload = read_docs(checkout, paths)
@@ -615,4 +634,5 @@ def test_broad_size_limit_has_growth_room_without_truncation():
     assert len(result["history"]["all_cooked"]) == 2
     assert result["history"]["cook_logs"] == []
     assert result["receipt"].startswith("Context loaded (broad: all)")
-    assert mod.MAX_CONTEXT_CHARS == 200_000
+    assert "size_warning" not in result
+    assert mod.WARNING_CONTEXT_CHARS == 200_000

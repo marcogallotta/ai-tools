@@ -81,6 +81,33 @@ def test_complete_context_is_the_only_receipt_writing_path(monkeypatch):
     assert len(fake.recorded) == 1
 
 
+def test_size_warning_is_delivered_with_the_full_context_and_receipt(monkeypatch):
+    _caller(monkeypatch)
+    fake = FakeStore(allow=True)
+    tool = mcp_server.PlanningContextTool(FakeAdapter(), Path("/fake"), fake)
+    receipt_warning = "Context size warning: full bundle loaded at 220,000 characters."
+    warning = receipt_warning + " Tell Marco the bundle is oversized, then continue Planning."
+    payload = {
+        "ok": True, "code": "OK", "repository_sha": "b" * 40,
+        "scope": "broad", "target": "all", "canonical_dish_id": None,
+        "files": [{"path": "dish-planning-protocol.md", "text": "full document"}],
+        "receipt": "Context loaded (broad: all)\n" + receipt_warning,
+        "size_warning": warning,
+    }
+    monkeypatch.setattr(mcp_server, "assemble_planning_context", lambda *args, **kwargs: payload)
+
+    result = asyncio.run(tool.run({
+        "client": {"run_id": RUN}, "agent": "gpt", "scope": "broad",
+    }))
+
+    assert result.structured_content["receipt_recorded"] is True
+    assert result.structured_content["files"] == payload["files"]
+    assert result.structured_content["size_warning"] == warning
+    assert receipt_warning in result.content[0].text
+    assert warning in result.content[0].text
+    assert len(fake.recorded) == 1
+
+
 def test_mcp_write_fence_requires_receipt_before_create(monkeypatch):
     _caller(monkeypatch)
     definition = next(x for x in mcp_server.TOOLS if x["name"] == "dish_create")
