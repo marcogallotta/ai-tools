@@ -667,7 +667,9 @@ class PlanningContextTool(FastMCPTool):
                 "Planning answer unless the protocol's route exempts the request; show the "
                 "Context receipt. Broad for open cross-programme "
                 "planning, block for an exact registered block, dish for a named dish. "
-                "Supply focus_dish_ids to check full logs for finalists and plausible aliases."
+                "Supply focus_dish_ids to check full logs for finalists and plausible aliases. "
+                "If size_warning is present, tell Marco that the full context loaded but is "
+                "oversized, then continue Planning."
             ),
             parameters={
                 "type": "object",

@@ -33,7 +33,8 @@ BLOCK_BASE_DOCS = (
 DISH_DOCS = ("dish-planning-protocol.md",)
 EPOCH = "1970-01-01T00:00:00Z"
 MAX_PAGES = 100
-MAX_CONTEXT_CHARS = 200_000
+WARNING_CONTEXT_CHARS = 200_000
+MAX_CONTEXT_CHARS = 500_000
 BLOCK_ROW = re.compile(r"^\|\s*\[\x60([^\x60]+\.md)\x60\]\(([^)]+\.md)\)\s*\|", re.M)
 DISH_UUID = re.compile(
     r"\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b",
@@ -445,13 +446,23 @@ def assemble_planning_context(
                 )
             extra_titles[dish_id] = label
 
-    if len(json.dumps(payload, ensure_ascii=False)) > MAX_CONTEXT_CHARS:
-        raise PlanningContextError("Context exceeds the configured budget; no receipt was issued")
     payload["receipt"] = _format_receipt(
         scope=scope, target=target, files=files, parent_path=parent_path,
         cooked=compact_cooked, logs=logs, checked_dish_ids=sorted(relevant_ids),
         focus=focus, canonical=canonical, extra_titles=extra_titles,
     )
+    context_chars = len(json.dumps(payload, ensure_ascii=False))
+    if context_chars > WARNING_CONTEXT_CHARS:
+        receipt_warning = (
+            f"Context size warning: full bundle loaded at {context_chars:,} characters "
+            f"(warning threshold {WARNING_CONTEXT_CHARS:,})."
+        )
+        payload["size_warning"] = (
+            f"{receipt_warning} Tell Marco the bundle is oversized, then continue Planning."
+        )
+        payload["receipt"] += "\n" + receipt_warning
+    if len(json.dumps(payload, ensure_ascii=False)) > MAX_CONTEXT_CHARS:
+        raise PlanningContextError("Context exceeds the 500,000-character hard limit; no receipt was issued")
     return payload
 
 
