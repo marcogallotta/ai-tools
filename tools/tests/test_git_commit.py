@@ -202,6 +202,34 @@ def test_stages_and_commits_a_plain_deletion(repo):
     assert not (repo / "foo.txt").exists()
 
 
+def test_commits_already_staged_deletion_alongside_unstaged_edit(repo):
+    (repo / "a.txt").write_text("a\n")
+    (repo / "b.txt").write_text("b\n")
+    assert run(repo, "a.txt", "b.txt", "-m", "add").returncode == 0
+    subprocess.run([REAL_GIT, "rm", "-q", "a.txt"], cwd=repo, check=True)
+    (repo / "b.txt").write_text("changed\n")
+
+    result = run(repo, "a.txt", "b.txt", "-m", "remove a, edit b")
+
+    assert result.returncode == 0, result.stderr
+    changed = subprocess.run(
+        [REAL_GIT, "show", "--format=", "--name-status", "HEAD"],
+        cwd=repo, check=True, text=True, capture_output=True,
+    ).stdout.splitlines()
+    assert changed == ["D\ta.txt", "M\tb.txt"]
+
+
+def test_commits_only_an_already_staged_deletion(repo):
+    (repo / "a.txt").write_text("a\n")
+    assert run(repo, "a.txt", "-m", "add").returncode == 0
+    subprocess.run([REAL_GIT, "rm", "-q", "a.txt"], cwd=repo, check=True)
+
+    result = run(repo, "a.txt", "-m", "remove a")
+
+    assert result.returncode == 0, result.stderr
+    assert log_subjects(repo) == ["remove a", "add"]
+
+
 def test_dash_dash_separator_treats_rest_as_files(repo):
     (repo / "-oddname.txt").write_text("hi\n")
     result = run(repo, "-m", "odd file", "--", "-oddname.txt")

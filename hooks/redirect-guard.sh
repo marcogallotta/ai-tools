@@ -38,7 +38,8 @@ fi
 # sed -i (in-place file edit). sed_in_place.py splits words the way the shell
 # does, so quoting can't hide -i, and only the sed command's own options count
 # (not a later `git log --oneline` or a filename like `dish-incident-log.md`).
-if python3 -I "$(dirname "$(readlink -f "$0")")/sed_in_place.py" "$first"; then
+# It needs the whole command: a first line alone can end inside an open quote.
+if python3 -I "$(dirname "$(readlink -f "$0")")/sed_in_place.py" "$cmd"; then
   deny "BLOCKED: sed -i edits files in place. Use the Edit tool instead."
 fi
 
