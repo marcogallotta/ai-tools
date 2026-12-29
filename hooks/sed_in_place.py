@@ -41,7 +41,7 @@ def has_in_place_sed(command):
         words = list(lexer)
     except ValueError:
         # Unbalanced quoting: fail closed, but only if sed could be involved.
-        return "sed" in re.sub(r"[\"'\\]", "", command)
+        return re.search(r"\bsed\b", re.sub(r"[\"'\\]", "", command)) is not None
     in_sed = False
     for word in words:
         if word and set(word) <= SEPARATORS:

@@ -406,11 +406,16 @@ def verify_staged_only_paths(git_cwd, repo_root, files):
     fail("\n".join(lines))
 
 
-def is_staged_deletion(git_cwd, f):
-    """True for a preflighted path that is gone from both disk and index."""
+def is_staged_deletion(git_cwd, repo_root, f):
+    """True for a preflighted path that is gone from both disk and index.
+
+    Look up the resolved path literally: a spelling git can't match (through a
+    symlink, or with pathspec magic) must not pass for an already staged deletion.
+    """
     if os.path.lexists(git_cwd / f):
         return False
-    return not run_git(git_cwd, "ls-files", "--", f).stdout
+    relative = Path(os.path.realpath(git_cwd / f)).relative_to(repo_root)
+    return not run_git(git_cwd, "ls-files", "--", f":(top,literal){relative}").stdout
 
 
 def main(argv):
@@ -474,7 +479,7 @@ def main(argv):
 
         # After `git rm` a path is in neither the working tree nor the index, so
         # `git add` would reject it; its deletion is already staged.
-        to_add = [f for f in files if not is_staged_deletion(git_cwd, f)]
+        to_add = [f for f in files if not is_staged_deletion(git_cwd, repo_root, f)]
         if to_add:
             run_git(git_cwd, "add", "--", *to_add)
 

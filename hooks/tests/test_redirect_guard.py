@@ -84,6 +84,7 @@ def test_allows_read_only_sed(command):
     'git-commit a.md -m "Subject\n\nBody"',
     'git-commit a.md -m "Subject\n\nExplain why sed -i is blocked"',
     "cat <<EOF\ndon't\nEOF",
+    "cat <<'EOF'\nIt's based on parsed data\nEOF",
 ])
 def test_allows_multiline_command_without_sed(command):
     assert decision(command) == "allow"

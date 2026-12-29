@@ -230,6 +230,23 @@ def test_commits_only_an_already_staged_deletion(repo):
     assert log_subjects(repo) == ["remove a", "add"]
 
 
+@pytest.mark.parametrize("tracked, named", [("dir/1", "dlink/1"), (":colon", ":colon")])
+def test_unstaged_deletion_git_cannot_match_fails_without_committing(repo, tracked, named):
+    (repo / "dir").mkdir()
+    (repo / "dlink").symlink_to("dir")
+    (repo / tracked).write_text("x\n")
+    (repo / "b.txt").write_text("b\n")
+    subprocess.run([REAL_GIT, "add", "-A"], cwd=repo, check=True)
+    subprocess.run([REAL_GIT, "commit", "-q", "-m", "add"], cwd=repo, check=True)
+    (repo / tracked).unlink()
+    (repo / "b.txt").write_text("changed\n")
+
+    result = run(repo, named, "b.txt", "-m", "partial")
+
+    assert result.returncode != 0
+    assert log_subjects(repo) == ["add"]
+
+
 def test_dash_dash_separator_treats_rest_as_files(repo):
     (repo / "-oddname.txt").write_text("hi\n")
     result = run(repo, "-m", "odd file", "--", "-oddname.txt")
