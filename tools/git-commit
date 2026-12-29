@@ -407,15 +407,22 @@ def verify_staged_only_paths(git_cwd, repo_root, files):
 
 
 def is_staged_deletion(git_cwd, repo_root, f):
-    """True for a preflighted path that is gone from both disk and index.
+    """True only if f, as git reads it, is in HEAD but gone from disk and index.
 
-    Look up the resolved path literally: a spelling git can't match (through a
-    symlink, or with pathspec magic) must not pass for an already staged deletion.
+    Git normalizes `..` textually and does not follow symlinked directories, so
+    neither does this. Anything unproven goes to `git add`, which fails loudly.
     """
-    if os.path.lexists(git_cwd / f):
+    path = os.path.abspath(git_cwd / f)
+    if os.path.lexists(path):
         return False
-    relative = Path(os.path.realpath(git_cwd / f)).relative_to(repo_root)
-    return not run_git(git_cwd, "ls-files", "--", f":(top,literal){relative}").stdout
+    try:
+        relative = Path(path).relative_to(repo_root)
+    except ValueError:
+        return False
+    if run_git(repo_root, "cat-file", "-e", f"HEAD:{relative}", check=False).returncode != 0:
+        return False
+    indexed = run_git(repo_root, "--literal-pathspecs", "ls-files", "--", str(relative))
+    return not indexed.stdout
 
 
 def main(argv):
