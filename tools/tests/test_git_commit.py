@@ -202,6 +202,73 @@ def test_stages_and_commits_a_plain_deletion(repo):
     assert not (repo / "foo.txt").exists()
 
 
+def test_commits_already_staged_deletion_alongside_unstaged_edit(repo):
+    (repo / "a.txt").write_text("a\n")
+    (repo / "b.txt").write_text("b\n")
+    assert run(repo, "a.txt", "b.txt", "-m", "add").returncode == 0
+    subprocess.run([REAL_GIT, "rm", "-q", "a.txt"], cwd=repo, check=True)
+    (repo / "b.txt").write_text("changed\n")
+
+    result = run(repo, "a.txt", "b.txt", "-m", "remove a, edit b")
+
+    assert result.returncode == 0, result.stderr
+    changed = subprocess.run(
+        [REAL_GIT, "show", "--format=", "--name-status", "HEAD"],
+        cwd=repo, check=True, text=True, capture_output=True,
+    ).stdout.splitlines()
+    assert changed == ["D\ta.txt", "M\tb.txt"]
+
+
+def test_commits_only_an_already_staged_deletion(repo):
+    (repo / "a.txt").write_text("a\n")
+    assert run(repo, "a.txt", "-m", "add").returncode == 0
+    subprocess.run([REAL_GIT, "rm", "-q", "a.txt"], cwd=repo, check=True)
+
+    result = run(repo, "a.txt", "-m", "remove a")
+
+    assert result.returncode == 0, result.stderr
+    assert log_subjects(repo) == ["remove a", "add"]
+
+
+@pytest.mark.parametrize("tracked, named", [("dir/1", "dlink/1"), (":colon", ":colon")])
+def test_unstaged_deletion_git_cannot_match_fails_without_committing(repo, tracked, named):
+    (repo / "dir").mkdir()
+    (repo / "dlink").symlink_to("dir")
+    (repo / tracked).write_text("x\n")
+    (repo / "b.txt").write_text("b\n")
+    subprocess.run([REAL_GIT, "add", "-A"], cwd=repo, check=True)
+    subprocess.run([REAL_GIT, "commit", "-q", "-m", "add"], cwd=repo, check=True)
+    (repo / tracked).unlink()
+    (repo / "b.txt").write_text("changed\n")
+
+    result = run(repo, named, "b.txt", "-m", "partial")
+
+    assert result.returncode != 0
+    assert log_subjects(repo) == ["add"]
+
+
+def test_named_path_is_not_skipped_as_a_staged_deletion(repo):
+    """Paths resembling staged deletions still get staged and committed."""
+    for name in ("gone/1", "part/1", "part/2", "target"):
+        (repo / name).parent.mkdir(exist_ok=True)
+        (repo / name).write_text("x\n")
+    subprocess.run([REAL_GIT, "add", "-A"], cwd=repo, check=True)
+    subprocess.run([REAL_GIT, "commit", "-q", "-m", "add"], cwd=repo, check=True)
+    subprocess.run([REAL_GIT, "rm", "-rq", "gone", "part/1", "target"], cwd=repo, check=True)
+    (repo / "new.txt").write_text("new\n")
+    (repo / "part/2").unlink()
+    (repo / "part").rmdir()
+    (repo / "link").symlink_to("target")
+
+    result = run(repo, "gone", "gone/../new.txt", "part", "link", "target", "-m", "all")
+
+    assert result.returncode == 0, result.stderr
+    status = subprocess.run(
+        [REAL_GIT, "status", "--porcelain"], cwd=repo, check=True, text=True, capture_output=True
+    ).stdout
+    assert status == ""
+
+
 def test_dash_dash_separator_treats_rest_as_files(repo):
     (repo / "-oddname.txt").write_text("hi\n")
     result = run(repo, "-m", "odd file", "--", "-oddname.txt")

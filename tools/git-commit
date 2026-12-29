@@ -406,6 +406,25 @@ def verify_staged_only_paths(git_cwd, repo_root, files):
     fail("\n".join(lines))
 
 
+def is_staged_deletion(git_cwd, repo_root, f):
+    """True only if f, as git reads it, is in HEAD but gone from disk and index.
+
+    Git normalizes `..` textually and does not follow symlinked directories, so
+    neither does this. Anything unproven goes to `git add`, which fails loudly.
+    """
+    path = os.path.abspath(git_cwd / f)
+    if os.path.lexists(path):
+        return False
+    try:
+        relative = Path(path).relative_to(repo_root)
+    except ValueError:
+        return False
+    if run_git(repo_root, "cat-file", "-e", f"HEAD:{relative}", check=False).returncode != 0:
+        return False
+    indexed = run_git(repo_root, "--literal-pathspecs", "ls-files", "--", str(relative))
+    return not indexed.stdout
+
+
 def main(argv):
     msg, repo, staged_only, files = parse_args(argv)
 
@@ -465,7 +484,11 @@ def main(argv):
             )
             fail("\n".join(lines))
 
-        run_git(git_cwd, "add", "--", *files)
+        # After `git rm` a path is in neither the working tree nor the index, so
+        # `git add` would reject it; its deletion is already staged.
+        to_add = [f for f in files if not is_staged_deletion(git_cwd, repo_root, f)]
+        if to_add:
+            run_git(git_cwd, "add", "--", *to_add)
 
     check_dish_version_guard(repo_root)
 

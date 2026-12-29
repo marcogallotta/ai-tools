@@ -52,6 +52,11 @@ def decision(command):
     "find . -name x -exec sed -i s/a/b/ {} \\;",
     "/usr/bin/sed -i s/a/b/ f",
     "sed 's/unbalanced -i f",
+    "s'ed s/unbalanced/ -i f",
+    "echo hi\nsed -i s/a/b/ f",
+    "echo hi # note\nsed -i s/a/b/ f",
+    "sed \\\n-i s/a/b/ f",
+    "git-commit a -m 'Subject\n\nBody' && sed -i s/a/b/ f",
 ])
 def test_blocks_in_place_sed(command):
     assert decision(command) == "deny"
@@ -67,6 +72,19 @@ def test_blocks_in_place_sed(command):
     "sed -n 1p foo | grep -i x",
     "find . -exec sed -n 1p {} \\; -o -iname x",
     "git log --oneline -1",
+    "sed -n 1p foo\ngrep -i x bar",
+    "sed -n 1p foo # note\ngrep -i x bar",
+    "# don't edit\nsed -n 1p foo",
 ])
 def test_allows_read_only_sed(command):
+    assert decision(command) == "allow"
+
+
+@pytest.mark.parametrize("command", [
+    'git-commit a.md -m "Subject\n\nBody"',
+    'git-commit a.md -m "Subject\n\nExplain why sed -i is blocked"',
+    "cat <<EOF\ndon't\nEOF",
+    "cat <<'EOF'\nIt's based on parsed data\nEOF",
+])
+def test_allows_multiline_command_without_sed(command):
     assert decision(command) == "allow"
